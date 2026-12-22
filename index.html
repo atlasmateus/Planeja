@@ -10,8 +10,16 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header><h1>Meu Itinerário</h1></header>
-  <main>
+  <header><h1>Meu App de Viagem</h1></header>
+
+  <nav class="tabs">
+    <button class="tab ativo" data-alvo="sec-itinerario">Itinerário</button>
+    <button class="tab" data-alvo="sec-metas">Metas</button>
+  </nav>
+
+  <div id="banner-lembretes" class="banner oculto"></div>
+
+  <section id="sec-itinerario" class="painel ativo">
     <form id="form-item">
       <input id="title" placeholder="O que fazer?" required>
       <input id="date" type="date">
@@ -21,7 +29,18 @@
       <button type="submit">Adicionar</button>
     </form>
     <ul id="lista"></ul>
-  </main>
+  </section>
+
+  <section id="sec-metas" class="painel">
+    <form id="form-meta">
+      <input id="meta-nome" placeholder="Categoria (ex.: Hospedagem)" required>
+      <input id="meta-valor" type="number" step="0.01" min="0.01" placeholder="Valor da meta (R$)" required>
+      <input id="meta-prazo" type="date">
+      <button type="submit">Criar meta</button>
+    </form>
+    <div id="lista-metas"></div>
+  </section>
+
   <script type="module" src="app.js"></script>
 </body>
 </html>
