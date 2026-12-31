@@ -3,7 +3,7 @@ import { t } from './i18n.js';
 import { h, field, openModal, confirmDialog, toast, formatDate, todayISO } from './ui.js';
 import { createMoneyInput, formatMoney, unitsToCents } from './currency.js';
 
-function openItemModal(tripId, item, refresh) {
+export function openItemModal(tripId, item, refresh) {
   const nameInput = h('input', { type: 'text', value: item?.title || '' });
   const dateInput = h('input', { type: 'date', value: item?.date || todayISO() });
   const doneInput = h('input', { type: 'checkbox', checked: !!item?.done });
@@ -48,17 +48,12 @@ function openItemModal(tripId, item, refresh) {
 export async function renderPlanning(container, tripId) {
   container.innerHTML = '';
   const refresh = () => renderPlanning(container, tripId);
-  const trip = await db.trips.get(tripId);
-  if (!trip) return;
-
-  container.appendChild(h('div', { class: 'panel-head' },
-    h('span', { class: 'panel-title' }, t('planning')),
-    h('span', { class: 'panel-trip' }, trip.name),
-    h('button', { type: 'button', class: 'btn btn-primary', onclick: () => openItemModal(tripId, null, refresh) }, '+ ' + t('itemNew'))
-  ));
 
   const items = await db.itinerary.where('tripId').equals(tripId).toArray();
-  items.sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.time || '').localeCompare(b.time || ''));
+  items.sort((a, b) =>
+    (a.date || '').localeCompare(b.date || '') ||
+    (a.time || '').localeCompare(b.time || '')
+  );
 
   if (!items.length) {
     container.appendChild(h('p', { class: 'muted' }, t('itemsEmpty')));
