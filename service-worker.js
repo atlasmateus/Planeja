@@ -1,4 +1,4 @@
-const CACHE = 'viagem-v4';
+const CACHE = 'viagem-v5';
 const ASSETS = [
   './',
   './index.html',
