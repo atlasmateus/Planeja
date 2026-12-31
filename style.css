@@ -50,6 +50,7 @@ li {
 li .meta { color: #666; font-size: .9rem; margin: .25rem 0; }
 li p { margin: .25rem 0; font-size: .95rem; }
 li a { font-size: .9rem; }
+
 button.excluir {
   position: absolute;
   top: .5rem;
@@ -102,3 +103,25 @@ h3 { font-size: 1rem; margin: 1rem 0 .5rem; }
 #detalhes-grupo form { margin-bottom: 1rem; }
 #detalhes-grupo ul { margin-bottom: .5rem; }
 #detalhes-grupo li { background: #f7f7f7; }
+
+li.acerto-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem;
+  padding-right: 6.5rem;
+}
+li.acerto-item button {
+  position: absolute;
+  top: .5rem;
+  right: .5rem;
+  background: #4a90e2;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: .25rem .5rem;
+  font-size: .8rem;
+}
+.linha-pagamento { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+.linha-pagamento select, .linha-pagamento input { flex: 1 1 120px; }
+.ok-msg { color: #2e7d32; font-size: .95rem; margin: .5rem 0; }
