@@ -220,7 +220,7 @@ formMeta.addEventListener('submit', async (e) => {
   await renderMetas();
 });
 
-/* ---------- Despesas (modo local) ---------- */
+/* ---------- Despesas (modo local + pagamentos) ---------- */
 const formGrupo = document.getElementById('form-grupo');
 const grupoNome = document.getElementById('grupo-nome');
 const grupoParticipantes = document.getElementById('grupo-participantes');
@@ -228,9 +228,10 @@ const areaGrupo = document.getElementById('area-grupo');
 const seletorGrupo = document.getElementById('seletor-grupo');
 const detalhesGrupo = document.getElementById('detalhes-grupo');
 
-function calcularSaldos(participantes, despesas) {
+function calcularSaldos(participantes, despesas, pagamentos = []) {
   const saldos = {};
   for (const p of participantes) saldos[p] = 0;
+
   for (const exp of despesas) {
     const valor = Number(exp.amount) || 0;
     const entre = exp.splitAmong || [];
@@ -239,6 +240,13 @@ function calcularSaldos(participantes, despesas) {
     const parte = valor / entre.length;
     for (const p of entre) saldos[p] = (saldos[p] || 0) - parte;
   }
+
+  for (const pag of pagamentos) {
+    const valor = Number(pag.amount) || 0;
+    if (saldos[pag.from] !== undefined) saldos[pag.from] += valor;
+    if (saldos[pag.to] !== undefined) saldos[pag.to] -= valor;
+  }
+
   return saldos;
 }
 
@@ -298,6 +306,7 @@ async function renderDetalhesGrupo() {
   const grupo = await db.groups.get(grupoId);
   if (!grupo) return;
   const despesas = await db.expenses.where('groupId').equals(grupoId).toArray();
+  const pagamentos = await db.payments.where('groupId').equals(grupoId).toArray();
 
   /* Participantes */
   const pPart = document.createElement('p');
@@ -405,7 +414,7 @@ async function renderDetalhesGrupo() {
   detalhesGrupo.appendChild(ulDesp);
 
   /* Saldos */
-  const saldos = calcularSaldos(grupo.participants, despesas);
+  const saldos = calcularSaldos(grupo.participants, despesas, pagamentos);
   const hSaldos = document.createElement('h3');
   hSaldos.textContent = 'Saldos';
   detalhesGrupo.appendChild(hSaldos);
@@ -423,19 +432,113 @@ async function renderDetalhesGrupo() {
 
   /* Acerto de contas */
   const acertos = calcularAcertos(saldos);
-  if (acertos.length > 0) {
-    const hAcertos = document.createElement('h3');
-    hAcertos.textContent = 'Acerto de contas';
-    detalhesGrupo.appendChild(hAcertos);
+  const hAcertos = document.createElement('h3');
+  hAcertos.textContent = 'Acerto de contas';
+  detalhesGrupo.appendChild(hAcertos);
 
+  if (acertos.length > 0) {
     const ulAcertos = document.createElement('ul');
     for (const a of acertos) {
       const li = document.createElement('li');
+      li.className = 'acerto-item';
       li.textContent = `${a.de} paga R$ ${a.valor.toFixed(2)} para ${a.para}`;
+
+      const btnPago = document.createElement('button');
+      btnPago.textContent = 'Registrar pago';
+      btnPago.addEventListener('click', async () => {
+        await db.payments.add({
+          groupId: grupoId,
+          from: a.de,
+          to: a.para,
+          amount: a.valor,
+          date: new Date().toISOString(),
+        });
+        await renderDetalhesGrupo();
+      });
+      li.appendChild(btnPago);
       ulAcertos.appendChild(li);
     }
     detalhesGrupo.appendChild(ulAcertos);
+  } else if (despesas.length > 0) {
+    const pOk = document.createElement('p');
+    pOk.className = 'ok-msg';
+    pOk.textContent = 'Tudo acertado! Ninguém deve nada. 🎉';
+    detalhesGrupo.appendChild(pOk);
   }
+
+  /* Pagamentos manuais e histórico */
+  const hPag = document.createElement('h3');
+  hPag.textContent = 'Pagamentos feitos';
+  detalhesGrupo.appendChild(hPag);
+
+  const formPag = document.createElement('form');
+  const selDe = document.createElement('select');
+  const selPara = document.createElement('select');
+  for (const p of grupo.participants) {
+    const o1 = document.createElement('option');
+    o1.value = p; o1.textContent = 'De: ' + p;
+    selDe.appendChild(o1);
+    const o2 = document.createElement('option');
+    o2.value = p; o2.textContent = 'Para: ' + p;
+    selPara.appendChild(o2);
+  }
+  if (grupo.participants.length > 1) selPara.value = grupo.participants[1];
+
+  const inpPagValor = document.createElement('input');
+  inpPagValor.type = 'number'; inpPagValor.step = '0.01'; inpPagValor.min = '0.01';
+  inpPagValor.placeholder = 'Valor (R$)'; inpPagValor.required = true;
+
+  const btnPagAdd = document.createElement('button');
+  btnPagAdd.type = 'submit'; btnPagAdd.textContent = 'Registrar pagamento';
+
+  formPag.appendChild(selDe);
+  formPag.appendChild(selPara);
+  formPag.appendChild(inpPagValor);
+  formPag.appendChild(btnPagAdd);
+
+  formPag.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const from = selDe.value;
+    const to = selPara.value;
+    const v = Number(inpPagValor.value);
+    if (from === to) {
+      alert('Quem paga e quem recebe precisam ser pessoas diferentes.');
+      return;
+    }
+    if (!v || v <= 0) return;
+    await db.payments.add({
+      groupId: grupoId,
+      from, to, amount: v,
+      date: new Date().toISOString(),
+    });
+    await renderDetalhesGrupo();
+  });
+  detalhesGrupo.appendChild(formPag);
+
+  const ulPag = document.createElement('ul');
+  if (pagamentos.length === 0) {
+    const li = document.createElement('li');
+    li.textContent = 'Nenhum pagamento registrado ainda.';
+    ulPag.appendChild(li);
+  } else {
+    for (const pag of pagamentos) {
+      const li = document.createElement('li');
+      const strong = document.createElement('strong');
+      strong.textContent = `${pag.from} pagou R$ ${Number(pag.amount).toFixed(2)} para ${pag.to}`;
+      li.appendChild(strong);
+
+      const btnX = document.createElement('button');
+      btnX.className = 'excluir'; btnX.textContent = 'Excluir';
+      btnX.addEventListener('click', async () => {
+        await db.payments.delete(pag.id);
+        await renderDetalhesGrupo();
+      });
+      li.appendChild(btnX);
+
+      ulPag.appendChild(li);
+    }
+  }
+  detalhesGrupo.appendChild(ulPag);
 
   /* Excluir grupo */
   const rodapeGrupo = document.createElement('div');
@@ -444,8 +547,9 @@ async function renderDetalhesGrupo() {
   btnExcluirGrupo.className = 'excluir';
   btnExcluirGrupo.textContent = 'Excluir grupo';
   btnExcluirGrupo.addEventListener('click', async () => {
-    if (!confirm('Excluir o grupo e todas as despesas?')) return;
+    if (!confirm('Excluir o grupo, despesas e pagamentos?')) return;
     await db.expenses.where('groupId').equals(grupoId).delete();
+    await db.payments.where('groupId').equals(grupoId).delete();
     await db.groups.delete(grupoId);
     await renderSeletorGrupos();
     await renderDetalhesGrupo();
