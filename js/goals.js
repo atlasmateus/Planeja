@@ -40,9 +40,10 @@ export async function checkGoalNotifications() {
   }
 }
 
-function openGoalModal(tripId, goal, refresh) {
+export function openGoalModal(tripId, goal, refresh) {
   const nameInput = h('input', { type: 'text', value: goal?.name || '' });
   const targetInput = createMoneyInput(unitsToCents(goal?.target));
+  const savedInput = createMoneyInput(unitsToCents(goal?.saved));
   const deadlineInput = h('input', { type: 'date', value: goal?.deadline || '' });
 
   openModal({
@@ -50,16 +51,20 @@ function openGoalModal(tripId, goal, refresh) {
     body: [
       field(t('goalName'), nameInput),
       field(t('goalTarget'), targetInput.el),
+      field(t('goalSaved'), savedInput.el),
       field(t('goalDeadline'), deadlineInput),
     ],
     onSave: async () => {
       const name = nameInput.value.trim();
       const targetCents = targetInput.getCents();
+      const savedCents = savedInput.getCents();
       if (!name || targetCents <= 0) { toast(t('toastRequired')); return false; }
+
       if (goal) {
         await db.goals.update(goal.id, {
           name,
           target: targetCents / 100,
+          saved: savedCents / 100,
           deadline: deadlineInput.value,
         });
       } else {
@@ -67,7 +72,7 @@ function openGoalModal(tripId, goal, refresh) {
           tripId,
           name,
           target: targetCents / 100,
-          saved: 0,
+          saved: savedCents / 100,
           deadline: deadlineInput.value,
           deposits: [],
         });
@@ -81,16 +86,8 @@ function openGoalModal(tripId, goal, refresh) {
 export async function renderGoals(container, tripId) {
   container.innerHTML = '';
   const refresh = () => renderGoals(container, tripId);
-  const trip = await db.trips.get(tripId);
-  if (!trip) return;
 
   const metas = await db.goals.where('tripId').equals(tripId).toArray();
-
-  container.appendChild(h('div', { class: 'panel-head' },
-    h('span', { class: 'panel-title' }, t('goals')),
-    h('span', { class: 'panel-trip' }, trip.name),
-    h('button', { type: 'button', class: 'btn btn-primary', onclick: () => openGoalModal(tripId, null, refresh) }, '+ ' + t('goalNew'))
-  ));
 
   const avisos = metas.map(reminderText).filter(Boolean);
   if (avisos.length) {
