@@ -2,8 +2,11 @@ import { db } from './db.js';
 import { t } from './i18n.js';
 import { h, field, openModal, confirmDialog, toast, formatDate } from './ui.js';
 import { getActiveTripId, setActiveTripId } from './state.js';
-import { renderPlanning } from './planning.js';
-import { renderGoals } from './goals.js';
+import { renderPlanning, openItemModal } from './planning.js';
+import { renderGoals, openGoalModal } from './goals.js';
+import { setFab } from './fab.js';
+
+let currentPanel = 'planning';
 
 function tripDates(trip) {
   const parts = [];
@@ -24,8 +27,7 @@ async function deleteTrip(id) {
   await db.trips.delete(id);
 
   if (getActiveTripId() === id) {
-    const restantes = await db.trips.toArray();
-    setActiveTripId(restantes[0]?.id ?? null);
+    setActiveTripId(null);
   }
 }
 
@@ -45,12 +47,18 @@ function openTripModal(trip, refresh) {
     onSave: async () => {
       const name = nameInput.value.trim();
       if (!name) { toast(t('toastRequired')); return false; }
-      const data = { name, startDate: startInput.value, endDate: endInput.value, description: descInput.value.trim() };
+      const data = {
+        name,
+        startDate: startInput.value,
+        endDate: endInput.value,
+        description: descInput.value.trim(),
+      };
       if (trip) {
         await db.trips.update(trip.id, data);
       } else {
         const id = await db.trips.add(data);
         setActiveTripId(id);
+        currentPanel = 'planning';
       }
       refresh();
       return true;
@@ -62,84 +70,146 @@ export async function renderTripsView(container) {
   container.innerHTML = '';
   const refresh = () => renderTripsView(container);
 
-  container.appendChild(h('div', { class: 'view-head' },
-    h('h2', {}, t('menuTrips')),
-    h('button', { type: 'button', class: 'btn btn-primary', onclick: () => openTripModal(null, refresh) }, '+ ' + t('tripNew'))
-  ));
+  container.appendChild(h('div', { class: 'view-head' }, h('h2', {}, t('menuTrips'))));
 
   const trips = await db.trips.toArray();
   let activeId = getActiveTripId();
   if (!trips.some((tr) => tr.id === activeId)) {
-    activeId = trips[0]?.id ?? null;
-    setActiveTripId(activeId);
+    activeId = null;
+    setActiveTripId(null);
   }
 
   if (!trips.length) {
     container.appendChild(h('p', { class: 'muted' }, t('tripsEmpty')));
+    setFab({ action: () => openTripModal(null, refresh), ariaLabel: t('tripNew') });
     return;
   }
 
-  const list = h('div', { class: 'trip-list' });
-  for (const trip of trips) {
-    const card = h('div', {
-      class: 'trip-card' + (trip.id === activeId ? ' active' : ''),
-      onclick: () => { setActiveTripId(trip.id); refresh(); },
-    },
-      h('div', { class: 'trip-card-main' },
-        h('strong', {}, trip.name, trip.id === activeId ? h('span', { class: 'badge' }, t('active')) : null),
-        tripDates(trip) ? h('div', { class: 'meta' }, tripDates(trip)) : null,
-        trip.description ? h('p', { class: 'notes' }, trip.description) : null
-      ),
-      h('div', { class: 'card-actions' },
-        h('button', {
-          type: 'button', class: 'icon-btn', title: t('edit'),
-          onclick: (e) => { e.stopPropagation(); openTripModal(trip, refresh); },
-        }, '✏️'),
-        h('button', {
-          type: 'button', class: 'icon-btn', title: t('delete'),
-          onclick: async (e) => {
-            e.stopPropagation();
-            if (await confirmDialog(t('deleteTitle'), t('tripDeleteConfirm', { name: trip.name }), t('delete'))) {
-              await deleteTrip(trip.id);
-              refresh();
-            }
-          },
-        }, '🗑️')
-      )
-    );
-    list.appendChild(card);
+  if (!activeId) {
+    const list = h('div', { class: 'trip-list' });
+    for (const trip of trips) {
+      const card = h('div', {
+        class: 'trip-card',
+        onclick: () => {
+          setActiveTripId(trip.id);
+          currentPanel = 'planning';
+          refresh();
+        },
+      },
+        h('div', { class: 'trip-card-main' },
+          h('strong', {}, trip.name),
+          tripDates(trip) ? h('div', { class: 'meta' }, tripDates(trip)) : null,
+          trip.description ? h('p', { class: 'notes' }, trip.description) : null
+        ),
+        h('div', { class: 'card-actions' },
+          h('button', {
+            type: 'button', class: 'icon-btn', title: t('edit'),
+            onclick: (e) => { e.stopPropagation(); openTripModal(trip, refresh); },
+          }, '✏️'),
+          h('button', {
+            type: 'button', class: 'icon-btn', title: t('delete'),
+            onclick: async (e) => {
+              e.stopPropagation();
+              if (await confirmDialog(t('deleteTitle'), t('tripDeleteConfirm', { name: trip.name }), t('delete'))) {
+                await deleteTrip(trip.id);
+                refresh();
+              }
+            },
+          }, '🗑️')
+        )
+      );
+      list.appendChild(card);
+    }
+    container.appendChild(list);
+    setFab({ action: () => openTripModal(null, refresh), ariaLabel: t('tripNew') });
+    return;
   }
-  container.appendChild(list);
 
   const activeTrip = trips.find((tr) => tr.id === activeId);
-  if (!activeTrip) return;
+  if (!activeTrip) {
+    setActiveTripId(null);
+    refresh();
+    return;
+  }
 
-  const detail = h('div', { class: 'trip-detail' });
-  detail.appendChild(h('div', { class: 'trip-head' },
-    h('h3', {}, activeTrip.name),
-    tripDates(activeTrip) ? h('div', { class: 'meta' }, tripDates(activeTrip)) : null,
-    activeTrip.description ? h('p', { class: 'notes' }, activeTrip.description) : null
-  ));
+  const back = () => {
+    setActiveTripId(null);
+    currentPanel = 'planning';
+    refresh();
+  };
 
-  const btnPlan = h('button', { type: 'button', class: 'toggle-btn active', onclick: () => setPanel('planning') }, t('planning'));
-  const btnGoals = h('button', { type: 'button', class: 'toggle-btn', onclick: () => setPanel('goals') }, t('goals'));
-  const toggleWrap = h('div', { class: 'trip-toggle' }, btnPlan, btnGoals);
+  const hero = h('div', { class: 'trip-hero' },
+    h('button', {
+      type: 'button', class: 'icon-btn back-btn',
+      'aria-label': t('back'), title: t('back'),
+      onclick: back,
+    }, '←'),
+    h('div', { class: 'trip-hero-main' },
+      h('h3', {}, activeTrip.name),
+      tripDates(activeTrip) ? h('div', { class: 'trip-dates' }, tripDates(activeTrip)) : null,
+      activeTrip.description ? h('p', { class: 'notes' }, activeTrip.description) : null
+    ),
+    h('div', { class: 'card-actions' },
+      h('button', { type: 'button', class: 'icon-btn', title: t('edit'), onclick: () => openTripModal(activeTrip, refresh) }, '✏️'),
+      h('button', {
+        type: 'button', class: 'icon-btn', title: t('delete'),
+        onclick: async () => {
+          if (await confirmDialog(t('deleteTitle'), t('tripDeleteConfirm', { name: activeTrip.name }), t('delete'))) {
+            await deleteTrip(activeTrip.id);
+            refresh();
+          }
+        },
+      }, '🗑️')
+    )
+  );
+  container.appendChild(hero);
 
-  const panels = h('div', { class: 'trip-panels show-planning' });
+  const btnPlan = h('button', {
+    type: 'button',
+    class: 'toggle-btn' + (currentPanel === 'planning' ? ' active' : ''),
+    onclick: () => setPanel('planning'),
+  }, t('planning'));
+
+  const btnGoals = h('button', {
+    type: 'button',
+    class: 'toggle-btn' + (currentPanel === 'goals' ? ' active' : ''),
+    onclick: () => setPanel('goals'),
+  }, t('goals'));
+
+  container.appendChild(h('div', { class: 'trip-toggle' }, btnPlan, btnGoals));
+
+  const panels = h('div', {
+    class: 'trip-panels ' + (currentPanel === 'planning' ? 'show-planning' : 'show-goals'),
+  });
   const planPanel = h('div', { class: 'panel panel-planning' });
   const goalsPanel = h('div', { class: 'panel panel-goals' });
   panels.append(planPanel, goalsPanel);
+  container.appendChild(panels);
+
+  function updateFab() {
+    if (currentPanel === 'planning') {
+      setFab({
+        action: () => openItemModal(activeTrip.id, null, () => renderPlanning(planPanel, activeTrip.id)),
+        ariaLabel: t('itemNew'),
+      });
+    } else {
+      setFab({
+        action: () => openGoalModal(activeTrip.id, null, () => renderGoals(goalsPanel, activeTrip.id)),
+        ariaLabel: t('goalNew'),
+      });
+    }
+  }
 
   function setPanel(which) {
+    currentPanel = which;
     panels.classList.toggle('show-planning', which === 'planning');
     panels.classList.toggle('show-goals', which === 'goals');
     btnPlan.classList.toggle('active', which === 'planning');
     btnGoals.classList.toggle('active', which === 'goals');
+    updateFab();
   }
-
-  detail.append(toggleWrap, panels);
-  container.appendChild(detail);
 
   await renderPlanning(planPanel, activeTrip.id);
   await renderGoals(goalsPanel, activeTrip.id);
+  updateFab();
 }
