@@ -8,7 +8,17 @@ body {
   max-width: 720px;
   margin-inline: auto;
 }
-header h1 { font-size: 1.4rem; }
+header h1 { font-size: 1.4rem; margin-bottom: .5rem; }
+
+.barra-viagem { margin-bottom: 1rem; }
+.campo-inline {
+  display: flex;
+  flex-direction: column;
+  gap: .15rem;
+  font-size: .8rem;
+  color: #555;
+}
+.campo-inline select { padding: .5rem; font-size: 1rem; }
 
 .tabs { display: flex; gap: .5rem; margin-bottom: 1rem; flex-wrap: wrap; }
 .tab {
@@ -139,3 +149,12 @@ li.acerto-item button {
 .backup-acoes { display: flex; flex-direction: column; gap: .75rem; }
 .importar { display: flex; flex-direction: column; gap: .25rem; font-size: .9rem; }
 .importar input { flex: none; }
+
+.card-viagem {
+  background: #fff;
+  padding: .75rem;
+  margin-bottom: .5rem;
+  border-radius: 8px;
+}
+.card-viagem .meta { color: #666; font-size: .9rem; margin: .25rem 0; }
+.card-viagem .rodape button { margin-left: .5rem; }
