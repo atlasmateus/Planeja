@@ -35,7 +35,7 @@ header h1 { font-size: 1.4rem; }
 .oculto { display: none; }
 
 form { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
-input, button { padding: .5rem; font-size: 1rem; }
+input, button, select { padding: .5rem; font-size: 1rem; }
 input { flex: 1 1 140px; }
 button { cursor: pointer; }
 
@@ -88,3 +88,17 @@ button.excluir {
   font-size: .8rem;
   cursor: pointer;
 }
+
+#seletor-grupo { width: 100%; margin-bottom: 1rem; }
+.split { display: flex; flex-wrap: wrap; gap: .5rem; width: 100%; margin: .25rem 0; }
+.split label {
+  display: flex; align-items: center; gap: .25rem;
+  font-size: .9rem; background: #fff; padding: .25rem .5rem;
+  border-radius: 6px; border: 1px solid #ddd;
+}
+.split input { flex: none; }
+h3 { font-size: 1rem; margin: 1rem 0 .5rem; }
+#detalhes-grupo { background: #fff; padding: .75rem; border-radius: 8px; }
+#detalhes-grupo form { margin-bottom: 1rem; }
+#detalhes-grupo ul { margin-bottom: .5rem; }
+#detalhes-grupo li { background: #f7f7f7; }
