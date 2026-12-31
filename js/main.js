@@ -1,11 +1,12 @@
 import { db } from './db.js';
-import { t, getLang, locale } from './i18n.js';
+import { t, getLang } from './i18n.js';
 import { h, toast } from './ui.js';
 import { APP_VERSION } from './config.js';
 import { renderTripsView } from './trips.js';
 import { renderExpensesView } from './expenses.js';
 import { renderSettingsView } from './settings.js';
 import { checkGoalNotifications } from './goals.js';
+import { initFab, hideFab } from './fab.js';
 
 const NAV = [
   { id: 'trips', icon: '🧳', label: 'menuTrips' },
@@ -40,6 +41,7 @@ function renderNav() {
 
 async function renderView() {
   viewEl.innerHTML = '';
+  hideFab();
   if (currentMenu === 'trips') await renderTripsView(viewEl);
   else if (currentMenu === 'expenses') await renderExpensesView(viewEl);
   else renderSettingsView(viewEl);
@@ -62,6 +64,7 @@ async function init() {
 
   try { await db.open(); } catch (e) { console.error(e); }
 
+  initFab();
   renderNav();
   await renderView();
   await checkGoalNotifications();
