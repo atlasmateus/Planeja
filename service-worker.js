@@ -1,15 +1,25 @@
-const CACHE = 'viagem-v8';
+const CACHE = 'planeja-v9';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
-  './app.js',
-  './db.js',
-  './dexie.mjs',
   './manifest.json',
   './icon.svg',
   './icon-192.png',
   './icon-512.png',
+  './dexie.mjs',
+  './js/main.js',
+  './js/db.js',
+  './js/i18n.js',
+  './js/currency.js',
+  './js/ui.js',
+  './js/state.js',
+  './js/config.js',
+  './js/trips.js',
+  './js/planning.js',
+  './js/goals.js',
+  './js/expenses.js',
+  './js/settings.js',
 ];
 
 self.addEventListener('install', (event) => {
@@ -17,11 +27,7 @@ self.addEventListener('install', (event) => {
     caches.open(CACHE).then(async (cache) => {
       await Promise.all(
         ASSETS.map(async (url) => {
-          try {
-            await cache.add(url);
-          } catch {
-            /* arquivo opcional ausente; não bloqueia a instalação */
-          }
+          try { await cache.add(url); } catch { /* arquivo opcional ausente */ }
         })
       );
     })
@@ -40,7 +46,6 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(event.request);
@@ -49,9 +54,7 @@ self.addEventListener('fetch', (event) => {
       .then((resp) => {
         if (resp && resp.ok) {
           const url = new URL(event.request.url);
-          if (url.origin === self.location.origin) {
-            cache.put(event.request, resp.clone());
-          }
+          if (url.origin === self.location.origin) cache.put(event.request, resp.clone());
         }
         return resp;
       })
