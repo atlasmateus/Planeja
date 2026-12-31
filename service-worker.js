@@ -1,17 +1,31 @@
-const CACHE = 'viagem-v5';
+const CACHE = 'viagem-v6';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './app.js',
   './db.js',
+  './dexie.mjs',
   './manifest.json',
   './icon.svg',
-  'https://unpkg.com/dexie@4/dist/modern/dexie.mjs',
+  './icon-192.png',
+  './icon-512.png',
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)));
+  event.waitUntil(
+    caches.open(CACHE).then(async (cache) => {
+      await Promise.all(
+        ASSETS.map(async (url) => {
+          try {
+            await cache.add(url);
+          } catch {
+            /* arquivo opcional ausente; não bloqueia a instalação */
+          }
+        })
+      );
+    })
+  );
   self.skipWaiting();
 });
 
@@ -25,7 +39,24 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
-  );
+  if (event.request.method !== 'GET') return;
+
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const cached = await cache.match(event.request);
+
+    const network = fetch(event.request)
+      .then((resp) => {
+        if (resp && resp.ok) {
+          const url = new URL(event.request.url);
+          if (url.origin === self.location.origin) {
+            cache.put(event.request, resp.clone());
+          }
+        }
+        return resp;
+      })
+      .catch(() => cached);
+
+    return cached || network;
+  })());
 });
