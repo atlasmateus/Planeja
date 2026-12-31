@@ -10,9 +10,9 @@ body {
 }
 header h1 { font-size: 1.4rem; }
 
-.tabs { display: flex; gap: .5rem; margin-bottom: 1rem; }
+.tabs { display: flex; gap: .5rem; margin-bottom: 1rem; flex-wrap: wrap; }
 .tab {
-  flex: 1;
+  flex: 1 1 30%;
   padding: .6rem;
   border: 1px solid #ddd;
   background: #fff;
@@ -38,6 +38,16 @@ form { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
 input, button, select { padding: .5rem; font-size: 1rem; }
 input { flex: 1 1 140px; }
 button { cursor: pointer; }
+
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: .15rem;
+  font-size: .8rem;
+  color: #555;
+  flex: 1 1 140px;
+}
+.campo input { width: 100%; flex: 1 1 auto; }
 
 ul { list-style: none; padding: 0; }
 li {
@@ -125,3 +135,7 @@ li.acerto-item button {
 .linha-pagamento { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
 .linha-pagamento select, .linha-pagamento input { flex: 1 1 120px; }
 .ok-msg { color: #2e7d32; font-size: .95rem; margin: .5rem 0; }
+
+.backup-acoes { display: flex; flex-direction: column; gap: .75rem; }
+.importar { display: flex; flex-direction: column; gap: .25rem; font-size: .9rem; }
+.importar input { flex: none; }
