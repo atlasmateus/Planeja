@@ -21,7 +21,6 @@ const lista = document.getElementById('lista');
 
 function criarItem(item) {
   const li = document.createElement('li');
-
   const titulo = document.createElement('strong');
   titulo.textContent = item.title;
   li.appendChild(titulo);
@@ -39,25 +38,19 @@ function criarItem(item) {
     notas.textContent = item.notes;
     li.appendChild(notas);
   }
-
   if (item.link) {
     const a = document.createElement('a');
-    a.href = item.link;
-    a.textContent = 'Abrir link';
-    a.target = '_blank';
-    a.rel = 'noopener';
+    a.href = item.link; a.textContent = 'Abrir link';
+    a.target = '_blank'; a.rel = 'noopener';
     li.appendChild(a);
   }
-
   const btn = document.createElement('button');
-  btn.textContent = 'Excluir';
-  btn.className = 'excluir';
+  btn.textContent = 'Excluir'; btn.className = 'excluir';
   btn.addEventListener('click', async () => {
     await db.itinerary.delete(item.id);
     await renderItinerario();
   });
   li.appendChild(btn);
-
   return li;
 }
 
@@ -77,7 +70,6 @@ form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const title = titleInput.value.trim();
   if (!title) return;
-
   await db.itinerary.add({
     title,
     date: dateInput.value || '',
@@ -85,7 +77,6 @@ form.addEventListener('submit', async (e) => {
     link: linkInput.value.trim() || '',
     notes: notesInput.value.trim() || '',
   });
-
   form.reset();
   await renderItinerario();
 });
@@ -100,8 +91,7 @@ const banner = document.getElementById('banner-lembretes');
 
 function diasAte(dateStr) {
   if (!dateStr) return null;
-  const hoje = new Date();
-  hoje.setHours(0, 0, 0, 0);
+  const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
   const alvo = new Date(dateStr + 'T00:00:00');
   return Math.round((alvo - hoje) / 86400000);
 }
@@ -149,9 +139,7 @@ function criarCardMeta(meta) {
   const linha = document.createElement('div');
   linha.className = 'linha-deposito';
   const input = document.createElement('input');
-  input.type = 'number';
-  input.step = '0.01';
-  input.min = '0.01';
+  input.type = 'number'; input.step = '0.01'; input.min = '0.01';
   input.placeholder = 'Guardar quanto?';
   const btnGuardar = document.createElement('button');
   btnGuardar.textContent = 'Guardar';
@@ -166,15 +154,13 @@ function criarCardMeta(meta) {
     });
     await renderMetas();
   });
-  linha.appendChild(input);
-  linha.appendChild(btnGuardar);
+  linha.appendChild(input); linha.appendChild(btnGuardar);
   div.appendChild(linha);
 
   const rodape = document.createElement('div');
   rodape.className = 'rodape';
   const btnExcluir = document.createElement('button');
-  btnExcluir.textContent = 'Excluir';
-  btnExcluir.className = 'excluir';
+  btnExcluir.textContent = 'Excluir'; btnExcluir.className = 'excluir';
   btnExcluir.addEventListener('click', async () => {
     await db.goals.delete(meta.id);
     await renderMetas();
@@ -194,18 +180,11 @@ function renderLembretes(metas) {
     if (total > 0 && guardado >= total) continue;
     const d = diasAte(meta.deadline);
     if (d === null) continue;
-    if (d < 0) {
-      avisos.push(`Meta "${meta.name}" venceu há ${Math.abs(d)} dia(s) e ainda faltam R$ ${faltam.toFixed(2)}.`);
-    } else if (d <= 7) {
-      avisos.push(`Meta "${meta.name}" vence em ${d} dia(s) — faltam R$ ${faltam.toFixed(2)}.`);
-    }
+    if (d < 0) avisos.push(`Meta "${meta.name}" venceu há ${Math.abs(d)} dia(s) e ainda faltam R$ ${faltam.toFixed(2)}.`);
+    else if (d <= 7) avisos.push(`Meta "${meta.name}" vence em ${d} dia(s) — faltam R$ ${faltam.toFixed(2)}.`);
   }
-
   banner.innerHTML = '';
-  if (avisos.length === 0) {
-    banner.classList.add('oculto');
-    return;
-  }
+  if (avisos.length === 0) { banner.classList.add('oculto'); return; }
   banner.classList.remove('oculto');
   for (const texto of avisos) {
     const p = document.createElement('p');
@@ -232,18 +211,268 @@ formMeta.addEventListener('submit', async (e) => {
   const name = metaNome.value.trim();
   const target = Number(metaValor.value);
   if (!name || !target || target <= 0) return;
-
   await db.goals.add({
-    name,
-    target,
-    saved: 0,
+    name, target, saved: 0,
     deadline: metaPrazo.value || '',
     deposits: [],
   });
-
   formMeta.reset();
   await renderMetas();
 });
+
+/* ---------- Despesas (modo local) ---------- */
+const formGrupo = document.getElementById('form-grupo');
+const grupoNome = document.getElementById('grupo-nome');
+const grupoParticipantes = document.getElementById('grupo-participantes');
+const areaGrupo = document.getElementById('area-grupo');
+const seletorGrupo = document.getElementById('seletor-grupo');
+const detalhesGrupo = document.getElementById('detalhes-grupo');
+
+function calcularSaldos(participantes, despesas) {
+  const saldos = {};
+  for (const p of participantes) saldos[p] = 0;
+  for (const exp of despesas) {
+    const valor = Number(exp.amount) || 0;
+    const entre = exp.splitAmong || [];
+    if (entre.length === 0) continue;
+    saldos[exp.paidBy] = (saldos[exp.paidBy] || 0) + valor;
+    const parte = valor / entre.length;
+    for (const p of entre) saldos[p] = (saldos[p] || 0) - parte;
+  }
+  return saldos;
+}
+
+function calcularAcertos(saldos) {
+  const credores = [];
+  const devedores = [];
+  for (const [nome, s] of Object.entries(saldos)) {
+    const r = Math.round(s * 100) / 100;
+    if (r > 0.009) credores.push({ nome, valor: r });
+    else if (r < -0.009) devedores.push({ nome, valor: -r });
+  }
+  credores.sort((a, b) => b.valor - a.valor);
+  devedores.sort((a, b) => b.valor - a.valor);
+
+  const acertos = [];
+  let i = 0, j = 0;
+  while (i < credores.length && j < devedores.length) {
+    const pagar = Math.min(credores[i].valor, devedores[j].valor);
+    acertos.push({
+      de: devedores[j].nome,
+      para: credores[i].nome,
+      valor: Math.round(pagar * 100) / 100,
+    });
+    credores[i].valor = Math.round((credores[i].valor - pagar) * 100) / 100;
+    devedores[j].valor = Math.round((devedores[j].valor - pagar) * 100) / 100;
+    if (credores[i].valor <= 0.009) i++;
+    if (devedores[j].valor <= 0.009) j++;
+  }
+  return acertos;
+}
+
+async function renderSeletorGrupos() {
+  const grupos = await db.groups.toArray();
+  const atual = seletorGrupo.value;
+  seletorGrupo.innerHTML = '';
+  if (grupos.length === 0) {
+    areaGrupo.classList.add('oculto');
+    return;
+  }
+  areaGrupo.classList.remove('oculto');
+  for (const g of grupos) {
+    const opt = document.createElement('option');
+    opt.value = g.id;
+    opt.textContent = g.name;
+    seletorGrupo.appendChild(opt);
+  }
+  if (atual && grupos.some((g) => String(g.id) === String(atual))) {
+    seletorGrupo.value = atual;
+  }
+}
+
+async function renderDetalhesGrupo() {
+  const grupoId = Number(seletorGrupo.value);
+  detalhesGrupo.innerHTML = '';
+  if (!grupoId) return;
+
+  const grupo = await db.groups.get(grupoId);
+  if (!grupo) return;
+  const despesas = await db.expenses.where('groupId').equals(grupoId).toArray();
+
+  /* Participantes */
+  const pPart = document.createElement('p');
+  pPart.className = 'meta';
+  pPart.textContent = 'Participantes: ' + grupo.participants.join(', ');
+  detalhesGrupo.appendChild(pPart);
+
+  /* Formulário de despesa */
+  const formDesp = document.createElement('form');
+
+  const desc = document.createElement('input');
+  desc.placeholder = 'Descrição (ex.: Hospedagem)';
+  desc.required = true;
+
+  const valor = document.createElement('input');
+  valor.type = 'number'; valor.step = '0.01'; valor.min = '0.01';
+  valor.placeholder = 'Valor (R$)';
+  valor.required = true;
+
+  const selPagador = document.createElement('select');
+  for (const p of grupo.participants) {
+    const opt = document.createElement('option');
+    opt.value = p; opt.textContent = 'Pagou: ' + p;
+    selPagador.appendChild(opt);
+  }
+
+  const divSplit = document.createElement('div');
+  divSplit.className = 'split';
+  const checks = {};
+  for (const p of grupo.participants) {
+    const label = document.createElement('label');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.checked = true; cb.value = p;
+    label.appendChild(cb);
+    label.appendChild(document.createTextNode(' ' + p));
+    divSplit.appendChild(label);
+    checks[p] = cb;
+  }
+
+  const btnAdd = document.createElement('button');
+  btnAdd.type = 'submit'; btnAdd.textContent = 'Adicionar despesa';
+
+  formDesp.appendChild(desc);
+  formDesp.appendChild(valor);
+  formDesp.appendChild(selPagador);
+  formDesp.appendChild(divSplit);
+  formDesp.appendChild(btnAdd);
+
+  formDesp.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const d = desc.value.trim();
+    const v = Number(valor.value);
+    const pagou = selPagador.value;
+    const entre = Object.entries(checks).filter(([, cb]) => cb.checked).map(([p]) => p);
+    if (!d || !v || v <= 0 || entre.length === 0) {
+      alert('Preencha descrição, valor e ao menos um participante.');
+      return;
+    }
+    await db.expenses.add({
+      groupId: grupoId,
+      description: d,
+      amount: v,
+      paidBy: pagou,
+      splitAmong: entre,
+      date: new Date().toISOString(),
+    });
+    await renderDetalhesGrupo();
+  });
+
+  detalhesGrupo.appendChild(formDesp);
+
+  /* Lista de despesas */
+  const hDesp = document.createElement('h3');
+  hDesp.textContent = 'Despesas';
+  detalhesGrupo.appendChild(hDesp);
+
+  const ulDesp = document.createElement('ul');
+  if (despesas.length === 0) {
+    const li = document.createElement('li');
+    li.textContent = 'Nenhuma despesa ainda.';
+    ulDesp.appendChild(li);
+  } else {
+    for (const exp of despesas) {
+      const li = document.createElement('li');
+      const strong = document.createElement('strong');
+      strong.textContent = `${exp.description} — R$ ${Number(exp.amount).toFixed(2)}`;
+      li.appendChild(strong);
+
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = `Pago por ${exp.paidBy}; dividido entre: ${exp.splitAmong.join(', ')}`;
+      li.appendChild(meta);
+
+      const btnX = document.createElement('button');
+      btnX.className = 'excluir'; btnX.textContent = 'Excluir';
+      btnX.addEventListener('click', async () => {
+        await db.expenses.delete(exp.id);
+        await renderDetalhesGrupo();
+      });
+      li.appendChild(btnX);
+
+      ulDesp.appendChild(li);
+    }
+  }
+  detalhesGrupo.appendChild(ulDesp);
+
+  /* Saldos */
+  const saldos = calcularSaldos(grupo.participants, despesas);
+  const hSaldos = document.createElement('h3');
+  hSaldos.textContent = 'Saldos';
+  detalhesGrupo.appendChild(hSaldos);
+
+  const ulSaldos = document.createElement('ul');
+  for (const [nome, s] of Object.entries(saldos)) {
+    const r = Math.round(s * 100) / 100;
+    const li = document.createElement('li');
+    if (r > 0.009) li.textContent = `${nome}: deve receber R$ ${r.toFixed(2)}`;
+    else if (r < -0.009) li.textContent = `${nome}: deve pagar R$ ${Math.abs(r).toFixed(2)}`;
+    else li.textContent = `${nome}: zerado`;
+    ulSaldos.appendChild(li);
+  }
+  detalhesGrupo.appendChild(ulSaldos);
+
+  /* Acerto de contas */
+  const acertos = calcularAcertos(saldos);
+  if (acertos.length > 0) {
+    const hAcertos = document.createElement('h3');
+    hAcertos.textContent = 'Acerto de contas';
+    detalhesGrupo.appendChild(hAcertos);
+
+    const ulAcertos = document.createElement('ul');
+    for (const a of acertos) {
+      const li = document.createElement('li');
+      li.textContent = `${a.de} paga R$ ${a.valor.toFixed(2)} para ${a.para}`;
+      ulAcertos.appendChild(li);
+    }
+    detalhesGrupo.appendChild(ulAcertos);
+  }
+
+  /* Excluir grupo */
+  const rodapeGrupo = document.createElement('div');
+  rodapeGrupo.className = 'rodape';
+  const btnExcluirGrupo = document.createElement('button');
+  btnExcluirGrupo.className = 'excluir';
+  btnExcluirGrupo.textContent = 'Excluir grupo';
+  btnExcluirGrupo.addEventListener('click', async () => {
+    if (!confirm('Excluir o grupo e todas as despesas?')) return;
+    await db.expenses.where('groupId').equals(grupoId).delete();
+    await db.groups.delete(grupoId);
+    await renderSeletorGrupos();
+    await renderDetalhesGrupo();
+  });
+  rodapeGrupo.appendChild(btnExcluirGrupo);
+  detalhesGrupo.appendChild(rodapeGrupo);
+}
+
+formGrupo.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = grupoNome.value.trim();
+  const parts = grupoParticipantes.value
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!name || parts.length < 2) {
+    alert('Informe o nome do grupo e ao menos 2 participantes.');
+    return;
+  }
+  const id = await db.groups.add({ name, participants: parts });
+  formGrupo.reset();
+  await renderSeletorGrupos();
+  seletorGrupo.value = id;
+  await renderDetalhesGrupo();
+});
+
+seletorGrupo.addEventListener('change', renderDetalhesGrupo);
 
 /* ---------- Inicialização ---------- */
 if ('serviceWorker' in navigator) {
@@ -252,3 +481,4 @@ if ('serviceWorker' in navigator) {
 
 renderItinerario();
 renderMetas();
+renderSeletorGrupos().then(renderDetalhesGrupo);
