@@ -1,5 +1,12 @@
 import { db } from './db.js';
 
+function formatarData(iso) {
+  if (!iso) return '';
+  const [a, m, d] = String(iso).split('-');
+  if (!a || !m || !d) return iso;
+  return `${d}/${m}/${a}`;
+}
+
 /* ---------- Abas ---------- */
 document.querySelectorAll('.tab').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -28,7 +35,7 @@ function criarItem(item) {
   const meta = document.createElement('div');
   meta.className = 'meta';
   const partes = [];
-  if (item.date) partes.push(item.date);
+  if (item.date) partes.push(formatarData(item.date));
   if (item.cost) partes.push(`R$ ${Number(item.cost).toFixed(2)}`);
   meta.textContent = partes.join(' — ');
   li.appendChild(meta);
@@ -47,6 +54,7 @@ function criarItem(item) {
   const btn = document.createElement('button');
   btn.textContent = 'Excluir'; btn.className = 'excluir';
   btn.addEventListener('click', async () => {
+    if (!confirm('Excluir este item do itinerário?')) return;
     await db.itinerary.delete(item.id);
     await renderItinerario();
   });
@@ -128,7 +136,7 @@ function criarCardMeta(meta) {
     const d = diasAte(meta.deadline);
     const prazo = document.createElement('div');
     prazo.className = 'meta';
-    let txt = `Prazo: ${meta.deadline}`;
+    let txt = `Prazo: ${formatarData(meta.deadline)}`;
     if (d < 0) txt += ` (venceu há ${Math.abs(d)} dia${Math.abs(d) === 1 ? '' : 's'})`;
     else if (d === 0) txt += ' (hoje)';
     else txt += ` (em ${d} dia${d === 1 ? '' : 's'})`;
@@ -162,6 +170,7 @@ function criarCardMeta(meta) {
   const btnExcluir = document.createElement('button');
   btnExcluir.textContent = 'Excluir'; btnExcluir.className = 'excluir';
   btnExcluir.addEventListener('click', async () => {
+    if (!confirm('Excluir esta meta?')) return;
     await db.goals.delete(meta.id);
     await renderMetas();
   });
@@ -220,7 +229,7 @@ formMeta.addEventListener('submit', async (e) => {
   await renderMetas();
 });
 
-/* ---------- Despesas (modo local + pagamentos) ---------- */
+/* ---------- Despesas ---------- */
 const formGrupo = document.getElementById('form-grupo');
 const grupoNome = document.getElementById('grupo-nome');
 const grupoParticipantes = document.getElementById('grupo-participantes');
@@ -229,35 +238,39 @@ const seletorGrupo = document.getElementById('seletor-grupo');
 const detalhesGrupo = document.getElementById('detalhes-grupo');
 
 function calcularSaldos(participantes, despesas, pagamentos = []) {
-  const saldos = {};
-  for (const p of participantes) saldos[p] = 0;
+  const c = Object.fromEntries(participantes.map((p) => [p, 0]));
 
   for (const exp of despesas) {
-    const valor = Number(exp.amount) || 0;
+    const total = Math.round(Number(exp.amount) * 100);
     const entre = exp.splitAmong || [];
-    if (entre.length === 0) continue;
-    saldos[exp.paidBy] = (saldos[exp.paidBy] || 0) + valor;
-    const parte = valor / entre.length;
-    for (const p of entre) saldos[p] = (saldos[p] || 0) - parte;
+    if (!entre.length) continue;
+    const base = Math.floor(total / entre.length);
+    const resto = total % entre.length;
+    c[exp.paidBy] += total;
+    entre.forEach((p, i) => {
+      c[p] -= base + (i < resto ? 1 : 0);
+    });
   }
 
   for (const pag of pagamentos) {
-    const valor = Number(pag.amount) || 0;
-    if (saldos[pag.from] !== undefined) saldos[pag.from] += valor;
-    if (saldos[pag.to] !== undefined) saldos[pag.to] -= valor;
+    const v = Math.round(Number(pag.amount) * 100);
+    if (c[pag.from] !== undefined) c[pag.from] += v;
+    if (c[pag.to] !== undefined) c[pag.to] -= v;
   }
 
-  return saldos;
+  return Object.fromEntries(Object.entries(c).map(([p, v]) => [p, v / 100]));
 }
 
 function calcularAcertos(saldos) {
   const credores = [];
   const devedores = [];
+
   for (const [nome, s] of Object.entries(saldos)) {
-    const r = Math.round(s * 100) / 100;
-    if (r > 0.009) credores.push({ nome, valor: r });
-    else if (r < -0.009) devedores.push({ nome, valor: -r });
+    const centavos = Math.round(Number(s) * 100);
+    if (centavos > 0) credores.push({ nome, valor: centavos });
+    else if (centavos < 0) devedores.push({ nome, valor: -centavos });
   }
+
   credores.sort((a, b) => b.valor - a.valor);
   devedores.sort((a, b) => b.valor - a.valor);
 
@@ -268,13 +281,14 @@ function calcularAcertos(saldos) {
     acertos.push({
       de: devedores[j].nome,
       para: credores[i].nome,
-      valor: Math.round(pagar * 100) / 100,
+      valor: pagar / 100,
     });
-    credores[i].valor = Math.round((credores[i].valor - pagar) * 100) / 100;
-    devedores[j].valor = Math.round((devedores[j].valor - pagar) * 100) / 100;
-    if (credores[i].valor <= 0.009) i++;
-    if (devedores[j].valor <= 0.009) j++;
+    credores[i].valor -= pagar;
+    devedores[j].valor -= pagar;
+    if (credores[i].valor === 0) i++;
+    if (devedores[j].valor === 0) j++;
   }
+
   return acertos;
 }
 
@@ -308,7 +322,6 @@ async function renderDetalhesGrupo() {
   const despesas = await db.expenses.where('groupId').equals(grupoId).toArray();
   const pagamentos = await db.payments.where('groupId').equals(grupoId).toArray();
 
-  /* Participantes */
   const pPart = document.createElement('p');
   pPart.className = 'meta';
   pPart.textContent = 'Participantes: ' + grupo.participants.join(', ');
@@ -403,6 +416,7 @@ async function renderDetalhesGrupo() {
       const btnX = document.createElement('button');
       btnX.className = 'excluir'; btnX.textContent = 'Excluir';
       btnX.addEventListener('click', async () => {
+        if (!confirm('Excluir esta despesa?')) return;
         await db.expenses.delete(exp.id);
         await renderDetalhesGrupo();
       });
@@ -421,10 +435,10 @@ async function renderDetalhesGrupo() {
 
   const ulSaldos = document.createElement('ul');
   for (const [nome, s] of Object.entries(saldos)) {
-    const r = Math.round(s * 100) / 100;
+    const centavos = Math.round(s * 100);
     const li = document.createElement('li');
-    if (r > 0.009) li.textContent = `${nome}: deve receber R$ ${r.toFixed(2)}`;
-    else if (r < -0.009) li.textContent = `${nome}: deve pagar R$ ${Math.abs(r).toFixed(2)}`;
+    if (centavos > 0) li.textContent = `${nome}: deve receber R$ ${(centavos / 100).toFixed(2)}`;
+    else if (centavos < 0) li.textContent = `${nome}: deve pagar R$ ${(Math.abs(centavos) / 100).toFixed(2)}`;
     else li.textContent = `${nome}: zerado`;
     ulSaldos.appendChild(li);
   }
@@ -472,6 +486,8 @@ async function renderDetalhesGrupo() {
   detalhesGrupo.appendChild(hPag);
 
   const formPag = document.createElement('form');
+  formPag.className = 'linha-pagamento';
+
   const selDe = document.createElement('select');
   const selPara = document.createElement('select');
   for (const p of grupo.participants) {
@@ -530,6 +546,7 @@ async function renderDetalhesGrupo() {
       const btnX = document.createElement('button');
       btnX.className = 'excluir'; btnX.textContent = 'Excluir';
       btnX.addEventListener('click', async () => {
+        if (!confirm('Excluir este pagamento registrado?')) return;
         await db.payments.delete(pag.id);
         await renderDetalhesGrupo();
       });
@@ -561,14 +578,25 @@ async function renderDetalhesGrupo() {
 formGrupo.addEventListener('submit', async (e) => {
   e.preventDefault();
   const name = grupoNome.value.trim();
-  const parts = grupoParticipantes.value
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const brutos = grupoParticipantes.value.split(',').map((s) => s.trim()).filter(Boolean);
+  const vistos = new Set();
+  const parts = [];
+
+  for (const nome of brutos) {
+    const chave = nome.toLowerCase();
+    if (vistos.has(chave)) {
+      alert(`Nome repetido: ${nome}`);
+      return;
+    }
+    vistos.add(chave);
+    parts.push(nome);
+  }
+
   if (!name || parts.length < 2) {
-    alert('Informe o nome do grupo e ao menos 2 participantes.');
+    alert('Informe o nome do grupo e ao menos 2 participantes com nomes diferentes.');
     return;
   }
+
   const id = await db.groups.add({ name, participants: parts });
   formGrupo.reset();
   await renderSeletorGrupos();
@@ -577,6 +605,81 @@ formGrupo.addEventListener('submit', async (e) => {
 });
 
 seletorGrupo.addEventListener('change', renderDetalhesGrupo);
+
+/* ---------- Backup ---------- */
+const btnExportar = document.getElementById('btn-exportar');
+const inputImportar = document.getElementById('input-importar');
+
+btnExportar.addEventListener('click', async () => {
+  const dados = {
+    app: 'Planeja',
+    exportadoEm: new Date().toISOString(),
+    version: db.verno,
+    itinerary: await db.itinerary.toArray(),
+    goals: await db.goals.toArray(),
+    groups: await db.groups.toArray(),
+    expenses: await db.expenses.toArray(),
+    payments: await db.payments.toArray(),
+  };
+
+  const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `planeja-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+inputImportar.addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  let dados;
+  try {
+    dados = JSON.parse(await file.text());
+  } catch {
+    alert('Arquivo inválido: não é um JSON.');
+    e.target.value = '';
+    return;
+  }
+
+  if (!dados || !Array.isArray(dados.itinerary)) {
+    alert('Backup inválido: estrutura não reconhecida.');
+    e.target.value = '';
+    return;
+  }
+
+  if (!confirm('Substituir todos os dados atuais pelo backup?')) {
+    e.target.value = '';
+    return;
+  }
+
+  await db.transaction(
+    'rw',
+    db.itinerary, db.goals, db.groups, db.expenses, db.payments,
+    async () => {
+      await db.itinerary.clear();
+      await db.goals.clear();
+      await db.groups.clear();
+      await db.expenses.clear();
+      await db.payments.clear();
+
+      if (dados.itinerary?.length) await db.itinerary.bulkAdd(dados.itinerary);
+      if (dados.goals?.length) await db.goals.bulkAdd(dados.goals);
+      if (dados.groups?.length) await db.groups.bulkAdd(dados.groups);
+      if (dados.expenses?.length) await db.expenses.bulkAdd(dados.expenses);
+      if (dados.payments?.length) await db.payments.bulkAdd(dados.payments);
+    }
+  );
+
+  e.target.value = '';
+  await renderItinerario();
+  await renderMetas();
+  await renderSeletorGrupos();
+  await renderDetalhesGrupo();
+  alert('Backup importado.');
+});
 
 /* ---------- Inicialização ---------- */
 if ('serviceWorker' in navigator) {
