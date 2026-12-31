@@ -2,8 +2,8 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Meu App de Viagem</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Planeja</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#ffffff">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -11,82 +11,21 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header><h1>Meu App de Viagem</h1></header>
-  
-  <div class="barra-viagem">
-    <label class="campo-inline">Viagem ativa
-      <select id="seletor-viagem"></select>
-    </label>
+  <div id="splash" class="splash">
+    <img src="icon.svg" alt="" class="splash-logo">
+    <div class="splash-name">Planeja</div>
+    <div class="splash-spinner" aria-hidden="true"></div>
+    <div class="splash-version" id="splash-version"></div>
   </div>
-  
-  <nav class="tabs">
-    <button class="tab" data-alvo="sec-viagens">Viagens</button>
-    <button class="tab ativo" data-alvo="sec-itinerario">Itinerário</button>
-    <button class="tab" data-alvo="sec-metas">Metas</button>
-    <button class="tab" data-alvo="sec-despesas">Despesas</button>
-    <button class="tab" data-alvo="sec-backup">Backup</button>
-  </nav>
 
-  <div id="banner-lembretes" class="banner oculto"></div>
+  <div id="app" class="app">
+    <main id="view" class="view"></main>
+    <nav id="bottom-nav" class="bottom-nav" aria-label="Menu"></nav>
+  </div>
 
-  <section id="sec-viagens" class="painel">
-    <form id="form-viagem">
-      <input id="viagem-nome" placeholder="Nome da viagem" required>
-      <label class="campo">Início <input id="viagem-inicio" type="date"></label>
-      <label class="campo">Fim <input id="viagem-fim" type="date"></label>
-      <button type="submit">Criar viagem</button>
-    </form>
-    <div id="lista-viagens"></div>
-  </section>
-  
-  <section id="sec-itinerario" class="painel ativo">
-    <form id="form-item">
-      <input id="title" placeholder="O que fazer?" required>
-      <label class="campo">Data
-        <input id="date" type="date">
-      </label>
-      <input id="cost" type="number" step="0.01" placeholder="Custo (opcional)">
-      <input id="link" type="url" placeholder="Link (opcional)">
-      <input id="notes" placeholder="Notas (opcional)">
-      <button type="submit">Adicionar</button>
-    </form>
-    <ul id="lista"></ul>
-  </section>
+  <div id="toast" class="toast oculto" role="status"></div>
+  <div id="modal-root"></div>
 
-  <section id="sec-metas" class="painel">
-    <form id="form-meta">
-      <input id="meta-nome" placeholder="Categoria (ex.: Hospedagem)" required>
-      <input id="meta-valor" type="number" step="0.01" min="0.01" placeholder="Valor da meta (R$)" required>
-      <label class="campo">Prazo
-        <input id="meta-prazo" type="date">
-      </label>
-      <button type="submit">Criar meta</button>
-    </form>
-    <div id="lista-metas"></div>
-  </section>
-
-  <section id="sec-despesas" class="painel">
-    <form id="form-grupo">
-      <input id="grupo-nome" placeholder="Nome do grupo (ex.: Viagem Chapada)" required>
-      <input id="grupo-participantes" placeholder="Participantes separados por vírgula (ex.: Ana, Bruno, Carla)" required>
-      <button type="submit">Criar grupo</button>
-    </form>
-    <div id="area-grupo" class="oculto">
-      <select id="seletor-grupo"></select>
-      <div id="detalhes-grupo"></div>
-    </div>
-  </section>
-
-  <section id="sec-backup" class="painel">
-    <p class="meta">Os dados ficam só neste navegador. Exporte um backup de vez em quando.</p>
-    <div class="backup-acoes">
-      <button id="btn-exportar" type="button">Exportar backup (JSON)</button>
-      <label class="importar">Importar backup
-        <input id="input-importar" type="file" accept="application/json">
-      </label>
-    </div>
-  </section>
-
-  <script type="module" src="app.js"></script>
+  <script type="module" src="js/main.js"></script>
 </body>
 </html>
