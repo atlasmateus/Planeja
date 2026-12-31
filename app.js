@@ -1,5 +1,8 @@
 import { db } from './db.js';
 
+const ACTIVE_TRIP_KEY = 'planeja.viagemAtiva';
+let viagemAtivaId = Number(localStorage.getItem(ACTIVE_TRIP_KEY)) || null;
+
 function formatarData(iso) {
   if (!iso) return '';
   const [a, m, d] = String(iso).split('-');
@@ -15,6 +18,144 @@ document.querySelectorAll('.tab').forEach((btn) => {
     btn.classList.add('ativo');
     document.getElementById(btn.dataset.alvo).classList.add('ativo');
   });
+});
+
+/* ---------- Viagens ---------- */
+async function garantirViagemAtiva() {
+  const trips = await db.trips.toArray();
+  if (trips.length === 0) {
+    const id = await db.trips.add({ name: 'Minha Viagem', startDate: '', endDate: '' });
+    viagemAtivaId = id;
+  } else if (!trips.some((t) => t.id === viagemAtivaId)) {
+    viagemAtivaId = trips[0].id;
+  }
+  localStorage.setItem(ACTIVE_TRIP_KEY, String(viagemAtivaId));
+}
+
+async function renderSeletorViagem() {
+  const trips = await db.trips.toArray();
+  const seletor = document.getElementById('seletor-viagem');
+  seletor.innerHTML = '';
+  for (const t of trips) {
+    const opt = document.createElement('option');
+    opt.value = t.id;
+    opt.textContent = t.name + (t.startDate ? ` (${formatarData(t.startDate)})` : '');
+    seletor.appendChild(opt);
+  }
+  if (viagemAtivaId) seletor.value = viagemAtivaId;
+}
+
+async function renderListaViagens() {
+  const trips = await db.trips.toArray();
+  const container = document.getElementById('lista-viagens');
+  container.innerHTML = '';
+
+  if (trips.length === 0) {
+    container.textContent = 'Nenhuma viagem. Crie a primeira acima.';
+    return;
+  }
+
+  for (const t of trips) {
+    const div = document.createElement('div');
+    div.className = 'card-viagem';
+
+    const strong = document.createElement('strong');
+    strong.textContent = t.name + (t.id === viagemAtivaId ? ' (ativa)' : '');
+    div.appendChild(strong);
+
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    const partes = [];
+    if (t.startDate) partes.push('Início: ' + formatarData(t.startDate));
+    if (t.endDate) partes.push('Fim: ' + formatarData(t.endDate));
+    meta.textContent = partes.join(' — ') || 'Sem datas definidas';
+    div.appendChild(meta);
+
+    const acoes = document.createElement('div');
+    acoes.className = 'rodape';
+
+    if (t.id !== viagemAtivaId) {
+      const btnSel = document.createElement('button');
+      btnSel.type = 'button';
+      btnSel.textContent = 'Selecionar';
+      btnSel.addEventListener('click', async () => {
+        viagemAtivaId = t.id;
+        localStorage.setItem(ACTIVE_TRIP_KEY, String(viagemAtivaId));
+        await renderSeletorViagem();
+        await renderListaViagens();
+        await renderTudoDaViagem();
+      });
+      acoes.appendChild(btnSel);
+    }
+
+    const btnExcluir = document.createElement('button');
+    btnExcluir.type = 'button';
+    btnExcluir.className = 'excluir';
+    btnExcluir.textContent = 'Excluir';
+    btnExcluir.addEventListener('click', async () => {
+      if (!confirm(`Excluir a viagem "${t.name}" e todos os dados dela?`)) return;
+
+      const grupos = await db.groups.where('tripId').equals(t.id).toArray();
+      for (const g of grupos) {
+        await db.expenses.where('groupId').equals(g.id).delete();
+        await db.payments.where('groupId').equals(g.id).delete();
+      }
+      await db.groups.where('tripId').equals(t.id).delete();
+      await db.itinerary.where('tripId').equals(t.id).delete();
+      await db.goals.where('tripId').equals(t.id).delete();
+      await db.trips.delete(t.id);
+
+      if (viagemAtivaId === t.id) {
+        const restantes = await db.trips.toArray();
+        if (restantes.length === 0) {
+          const id = await db.trips.add({ name: 'Minha Viagem', startDate: '', endDate: '' });
+          viagemAtivaId = id;
+        } else {
+          viagemAtivaId = restantes[0].id;
+        }
+        localStorage.setItem(ACTIVE_TRIP_KEY, String(viagemAtivaId));
+      }
+
+      await renderSeletorViagem();
+      await renderListaViagens();
+      await renderTudoDaViagem();
+    });
+    acoes.appendChild(btnExcluir);
+
+    div.appendChild(acoes);
+    container.appendChild(div);
+  }
+}
+
+async function renderTudoDaViagem() {
+  await renderItinerario();
+  await renderMetas();
+  await renderSeletorGrupos();
+  await renderDetalhesGrupo();
+}
+
+document.getElementById('seletor-viagem').addEventListener('change', async (e) => {
+  viagemAtivaId = Number(e.target.value);
+  localStorage.setItem(ACTIVE_TRIP_KEY, String(viagemAtivaId));
+  await renderListaViagens();
+  await renderTudoDaViagem();
+});
+
+document.getElementById('form-viagem').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const nome = document.getElementById('viagem-nome').value.trim();
+  const inicio = document.getElementById('viagem-inicio').value;
+  const fim = document.getElementById('viagem-fim').value;
+  if (!nome) return;
+
+  const id = await db.trips.add({ name: nome, startDate: inicio, endDate: fim });
+  viagemAtivaId = id;
+  localStorage.setItem(ACTIVE_TRIP_KEY, String(viagemAtivaId));
+  e.target.reset();
+
+  await renderSeletorViagem();
+  await renderListaViagens();
+  await renderTudoDaViagem();
 });
 
 /* ---------- Itinerário ---------- */
@@ -47,44 +188,67 @@ function criarItem(item) {
   }
   if (item.link) {
     const a = document.createElement('a');
-    a.href = item.link; a.textContent = 'Abrir link';
-    a.target = '_blank'; a.rel = 'noopener';
+    a.href = item.link;
+    a.textContent = 'Abrir link';
+    a.target = '_blank';
+    a.rel = 'noopener';
     li.appendChild(a);
   }
+
   const btn = document.createElement('button');
-  btn.textContent = 'Excluir'; btn.className = 'excluir';
+  btn.textContent = 'Excluir';
+  btn.className = 'excluir';
   btn.addEventListener('click', async () => {
     if (!confirm('Excluir este item do itinerário?')) return;
     await db.itinerary.delete(item.id);
     await renderItinerario();
   });
   li.appendChild(btn);
+
   return li;
 }
 
 async function renderItinerario() {
-  const items = await db.itinerary.orderBy('date').toArray();
   lista.innerHTML = '';
+  if (!viagemAtivaId) {
+    const li = document.createElement('li');
+    li.textContent = 'Crie uma viagem na aba Viagens.';
+    lista.appendChild(li);
+    return;
+  }
+
+  const items = await db.itinerary.where('tripId').equals(viagemAtivaId).toArray();
+  items.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+
   if (items.length === 0) {
     const li = document.createElement('li');
     li.textContent = 'Nenhum item ainda. Adicione o primeiro acima.';
     lista.appendChild(li);
     return;
   }
+
   for (const item of items) lista.appendChild(criarItem(item));
 }
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (!viagemAtivaId) {
+    alert('Crie ou selecione uma viagem primeiro.');
+    return;
+  }
+
   const title = titleInput.value.trim();
   if (!title) return;
+
   await db.itinerary.add({
+    tripId: viagemAtivaId,
     title,
     date: dateInput.value || '',
     cost: costInput.value ? Number(costInput.value) : null,
     link: linkInput.value.trim() || '',
     notes: notesInput.value.trim() || '',
   });
+
   form.reset();
   await renderItinerario();
 });
@@ -99,7 +263,8 @@ const banner = document.getElementById('banner-lembretes');
 
 function diasAte(dateStr) {
   if (!dateStr) return null;
-  const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
   const alvo = new Date(dateStr + 'T00:00:00');
   return Math.round((alvo - hoje) / 86400000);
 }
@@ -147,7 +312,9 @@ function criarCardMeta(meta) {
   const linha = document.createElement('div');
   linha.className = 'linha-deposito';
   const input = document.createElement('input');
-  input.type = 'number'; input.step = '0.01'; input.min = '0.01';
+  input.type = 'number';
+  input.step = '0.01';
+  input.min = '0.01';
   input.placeholder = 'Guardar quanto?';
   const btnGuardar = document.createElement('button');
   btnGuardar.textContent = 'Guardar';
@@ -162,13 +329,15 @@ function criarCardMeta(meta) {
     });
     await renderMetas();
   });
-  linha.appendChild(input); linha.appendChild(btnGuardar);
+  linha.appendChild(input);
+  linha.appendChild(btnGuardar);
   div.appendChild(linha);
 
   const rodape = document.createElement('div');
   rodape.className = 'rodape';
   const btnExcluir = document.createElement('button');
-  btnExcluir.textContent = 'Excluir'; btnExcluir.className = 'excluir';
+  btnExcluir.textContent = 'Excluir';
+  btnExcluir.className = 'excluir';
   btnExcluir.addEventListener('click', async () => {
     if (!confirm('Excluir esta meta?')) return;
     await db.goals.delete(meta.id);
@@ -192,8 +361,12 @@ function renderLembretes(metas) {
     if (d < 0) avisos.push(`Meta "${meta.name}" venceu há ${Math.abs(d)} dia(s) e ainda faltam R$ ${faltam.toFixed(2)}.`);
     else if (d <= 7) avisos.push(`Meta "${meta.name}" vence em ${d} dia(s) — faltam R$ ${faltam.toFixed(2)}.`);
   }
+
   banner.innerHTML = '';
-  if (avisos.length === 0) { banner.classList.add('oculto'); return; }
+  if (avisos.length === 0) {
+    banner.classList.add('oculto');
+    return;
+  }
   banner.classList.remove('oculto');
   for (const texto of avisos) {
     const p = document.createElement('p');
@@ -203,8 +376,16 @@ function renderLembretes(metas) {
 }
 
 async function renderMetas() {
-  const metas = await db.goals.toArray();
   listaMetas.innerHTML = '';
+  if (!viagemAtivaId) {
+    const p = document.createElement('p');
+    p.textContent = 'Crie uma viagem na aba Viagens.';
+    listaMetas.appendChild(p);
+    renderLembretes([]);
+    return;
+  }
+
+  const metas = await db.goals.where('tripId').equals(viagemAtivaId).toArray();
   if (metas.length === 0) {
     const p = document.createElement('p');
     p.textContent = 'Nenhuma meta ainda. Crie a primeira acima.';
@@ -217,14 +398,24 @@ async function renderMetas() {
 
 formMeta.addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (!viagemAtivaId) {
+    alert('Crie ou selecione uma viagem primeiro.');
+    return;
+  }
+
   const name = metaNome.value.trim();
   const target = Number(metaValor.value);
   if (!name || !target || target <= 0) return;
+
   await db.goals.add({
-    name, target, saved: 0,
+    tripId: viagemAtivaId,
+    name,
+    target,
+    saved: 0,
     deadline: metaPrazo.value || '',
     deposits: [],
   });
+
   formMeta.reset();
   await renderMetas();
 });
@@ -275,7 +466,8 @@ function calcularAcertos(saldos) {
   devedores.sort((a, b) => b.valor - a.valor);
 
   const acertos = [];
-  let i = 0, j = 0;
+  let i = 0;
+  let j = 0;
   while (i < credores.length && j < devedores.length) {
     const pagar = Math.min(credores[i].valor, devedores[j].valor);
     acertos.push({
@@ -293,13 +485,20 @@ function calcularAcertos(saldos) {
 }
 
 async function renderSeletorGrupos() {
-  const grupos = await db.groups.toArray();
   const atual = seletorGrupo.value;
   seletorGrupo.innerHTML = '';
+
+  if (!viagemAtivaId) {
+    areaGrupo.classList.add('oculto');
+    return;
+  }
+
+  const grupos = await db.groups.where('tripId').equals(viagemAtivaId).toArray();
   if (grupos.length === 0) {
     areaGrupo.classList.add('oculto');
     return;
   }
+
   areaGrupo.classList.remove('oculto');
   for (const g of grupos) {
     const opt = document.createElement('option');
@@ -307,6 +506,7 @@ async function renderSeletorGrupos() {
     opt.textContent = g.name;
     seletorGrupo.appendChild(opt);
   }
+
   if (atual && grupos.some((g) => String(g.id) === String(atual))) {
     seletorGrupo.value = atual;
   }
@@ -319,6 +519,7 @@ async function renderDetalhesGrupo() {
 
   const grupo = await db.groups.get(grupoId);
   if (!grupo) return;
+
   const despesas = await db.expenses.where('groupId').equals(grupoId).toArray();
   const pagamentos = await db.payments.where('groupId').equals(grupoId).toArray();
 
@@ -335,14 +536,17 @@ async function renderDetalhesGrupo() {
   desc.required = true;
 
   const valor = document.createElement('input');
-  valor.type = 'number'; valor.step = '0.01'; valor.min = '0.01';
+  valor.type = 'number';
+  valor.step = '0.01';
+  valor.min = '0.01';
   valor.placeholder = 'Valor (R$)';
   valor.required = true;
 
   const selPagador = document.createElement('select');
   for (const p of grupo.participants) {
     const opt = document.createElement('option');
-    opt.value = p; opt.textContent = 'Pagou: ' + p;
+    opt.value = p;
+    opt.textContent = 'Pagou: ' + p;
     selPagador.appendChild(opt);
   }
 
@@ -352,7 +556,9 @@ async function renderDetalhesGrupo() {
   for (const p of grupo.participants) {
     const label = document.createElement('label');
     const cb = document.createElement('input');
-    cb.type = 'checkbox'; cb.checked = true; cb.value = p;
+    cb.type = 'checkbox';
+    cb.checked = true;
+    cb.value = p;
     label.appendChild(cb);
     label.appendChild(document.createTextNode(' ' + p));
     divSplit.appendChild(label);
@@ -360,7 +566,8 @@ async function renderDetalhesGrupo() {
   }
 
   const btnAdd = document.createElement('button');
-  btnAdd.type = 'submit'; btnAdd.textContent = 'Adicionar despesa';
+  btnAdd.type = 'submit';
+  btnAdd.textContent = 'Adicionar despesa';
 
   formDesp.appendChild(desc);
   formDesp.appendChild(valor);
@@ -414,7 +621,8 @@ async function renderDetalhesGrupo() {
       li.appendChild(meta);
 
       const btnX = document.createElement('button');
-      btnX.className = 'excluir'; btnX.textContent = 'Excluir';
+      btnX.className = 'excluir';
+      btnX.textContent = 'Excluir';
       btnX.addEventListener('click', async () => {
         if (!confirm('Excluir esta despesa?')) return;
         await db.expenses.delete(exp.id);
@@ -492,20 +700,27 @@ async function renderDetalhesGrupo() {
   const selPara = document.createElement('select');
   for (const p of grupo.participants) {
     const o1 = document.createElement('option');
-    o1.value = p; o1.textContent = 'De: ' + p;
+    o1.value = p;
+    o1.textContent = 'De: ' + p;
     selDe.appendChild(o1);
+
     const o2 = document.createElement('option');
-    o2.value = p; o2.textContent = 'Para: ' + p;
+    o2.value = p;
+    o2.textContent = 'Para: ' + p;
     selPara.appendChild(o2);
   }
   if (grupo.participants.length > 1) selPara.value = grupo.participants[1];
 
   const inpPagValor = document.createElement('input');
-  inpPagValor.type = 'number'; inpPagValor.step = '0.01'; inpPagValor.min = '0.01';
-  inpPagValor.placeholder = 'Valor (R$)'; inpPagValor.required = true;
+  inpPagValor.type = 'number';
+  inpPagValor.step = '0.01';
+  inpPagValor.min = '0.01';
+  inpPagValor.placeholder = 'Valor (R$)';
+  inpPagValor.required = true;
 
   const btnPagAdd = document.createElement('button');
-  btnPagAdd.type = 'submit'; btnPagAdd.textContent = 'Registrar pagamento';
+  btnPagAdd.type = 'submit';
+  btnPagAdd.textContent = 'Registrar pagamento';
 
   formPag.appendChild(selDe);
   formPag.appendChild(selPara);
@@ -522,9 +737,12 @@ async function renderDetalhesGrupo() {
       return;
     }
     if (!v || v <= 0) return;
+
     await db.payments.add({
       groupId: grupoId,
-      from, to, amount: v,
+      from,
+      to,
+      amount: v,
       date: new Date().toISOString(),
     });
     await renderDetalhesGrupo();
@@ -544,7 +762,8 @@ async function renderDetalhesGrupo() {
       li.appendChild(strong);
 
       const btnX = document.createElement('button');
-      btnX.className = 'excluir'; btnX.textContent = 'Excluir';
+      btnX.className = 'excluir';
+      btnX.textContent = 'Excluir';
       btnX.addEventListener('click', async () => {
         if (!confirm('Excluir este pagamento registrado?')) return;
         await db.payments.delete(pag.id);
@@ -577,6 +796,11 @@ async function renderDetalhesGrupo() {
 
 formGrupo.addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (!viagemAtivaId) {
+    alert('Crie ou selecione uma viagem primeiro.');
+    return;
+  }
+
   const name = grupoNome.value.trim();
   const brutos = grupoParticipantes.value.split(',').map((s) => s.trim()).filter(Boolean);
   const vistos = new Set();
@@ -597,7 +821,11 @@ formGrupo.addEventListener('submit', async (e) => {
     return;
   }
 
-  const id = await db.groups.add({ name, participants: parts });
+  const id = await db.groups.add({
+    tripId: viagemAtivaId,
+    name,
+    participants: parts,
+  });
   formGrupo.reset();
   await renderSeletorGrupos();
   seletorGrupo.value = id;
@@ -615,6 +843,7 @@ btnExportar.addEventListener('click', async () => {
     app: 'Planeja',
     exportadoEm: new Date().toISOString(),
     version: db.verno,
+    trips: await db.trips.toArray(),
     itinerary: await db.itinerary.toArray(),
     goals: await db.goals.toArray(),
     groups: await db.groups.toArray(),
@@ -657,35 +886,59 @@ inputImportar.addEventListener('change', async (e) => {
 
   await db.transaction(
     'rw',
-    db.itinerary, db.goals, db.groups, db.expenses, db.payments,
+    db.trips, db.itinerary, db.goals, db.groups, db.expenses, db.payments,
     async () => {
       await db.itinerary.clear();
       await db.goals.clear();
       await db.groups.clear();
       await db.expenses.clear();
       await db.payments.clear();
+      await db.trips.clear();
 
+      if (dados.trips?.length) await db.trips.bulkAdd(dados.trips);
       if (dados.itinerary?.length) await db.itinerary.bulkAdd(dados.itinerary);
       if (dados.goals?.length) await db.goals.bulkAdd(dados.goals);
       if (dados.groups?.length) await db.groups.bulkAdd(dados.groups);
       if (dados.expenses?.length) await db.expenses.bulkAdd(dados.expenses);
       if (dados.payments?.length) await db.payments.bulkAdd(dados.payments);
+
+      let trips = await db.trips.toArray();
+      let fallbackTripId;
+      if (trips.length === 0) {
+        fallbackTripId = await db.trips.add({ name: 'Minha Viagem', startDate: '', endDate: '' });
+      } else {
+        fallbackTripId = trips[0].id;
+      }
+
+      await db.itinerary.toCollection().modify((item) => {
+        if (!item.tripId) item.tripId = fallbackTripId;
+      });
+      await db.goals.toCollection().modify((goal) => {
+        if (!goal.tripId) goal.tripId = fallbackTripId;
+      });
+      await db.groups.toCollection().modify((group) => {
+        if (!group.tripId) group.tripId = fallbackTripId;
+      });
     }
   );
 
   e.target.value = '';
-  await renderItinerario();
-  await renderMetas();
-  await renderSeletorGrupos();
-  await renderDetalhesGrupo();
+  viagemAtivaId = null;
+  await garantirViagemAtiva();
+  await renderSeletorViagem();
+  await renderListaViagens();
+  await renderTudoDaViagem();
   alert('Backup importado.');
 });
 
 /* ---------- Inicialização ---------- */
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./service-worker.js');
-}
+(async () => {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./service-worker.js');
+  }
 
-renderItinerario();
-renderMetas();
-renderSeletorGrupos().then(renderDetalhesGrupo);
+  await garantirViagemAtiva();
+  await renderSeletorViagem();
+  await renderListaViagens();
+  await renderTudoDaViagem();
+})();
