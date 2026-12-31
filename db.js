@@ -14,3 +14,11 @@ db.version(2).stores({
   expenses: '++id, groupId, paidBy',
   groups: '++id, name',
 });
+
+db.version(3).stores({
+  itinerary: '++id, date, title',
+  goals: '++id, category, deadline',
+  expenses: '++id, groupId, paidBy',
+  groups: '++id, name',
+  payments: '++id, groupId, from, to',
+});
