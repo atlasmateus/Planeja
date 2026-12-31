@@ -15,6 +15,7 @@
   <nav class="tabs">
     <button class="tab ativo" data-alvo="sec-itinerario">Itinerário</button>
     <button class="tab" data-alvo="sec-metas">Metas</button>
+    <button class="tab" data-alvo="sec-despesas">Despesas</button>
   </nav>
 
   <div id="banner-lembretes" class="banner oculto"></div>
@@ -39,6 +40,18 @@
       <button type="submit">Criar meta</button>
     </form>
     <div id="lista-metas"></div>
+  </section>
+
+  <section id="sec-despesas" class="painel">
+    <form id="form-grupo">
+      <input id="grupo-nome" placeholder="Nome do grupo (ex.: Viagem Chapada)" required>
+      <input id="grupo-participantes" placeholder="Participantes separados por vírgula (ex.: Ana, Bruno, Carla)" required>
+      <button type="submit">Criar grupo</button>
+    </form>
+    <div id="area-grupo" class="oculto">
+      <select id="seletor-grupo"></select>
+      <div id="detalhes-grupo"></div>
+    </div>
   </section>
 
   <script type="module" src="app.js"></script>
