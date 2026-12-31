@@ -12,8 +12,15 @@
 </head>
 <body>
   <header><h1>Meu App de Viagem</h1></header>
-
+  
+  <div class="barra-viagem">
+    <label class="campo-inline">Viagem ativa
+      <select id="seletor-viagem"></select>
+    </label>
+  </div>
+  
   <nav class="tabs">
+    <button class="tab" data-alvo="sec-viagens">Viagens</button>
     <button class="tab ativo" data-alvo="sec-itinerario">Itinerário</button>
     <button class="tab" data-alvo="sec-metas">Metas</button>
     <button class="tab" data-alvo="sec-despesas">Despesas</button>
@@ -22,6 +29,16 @@
 
   <div id="banner-lembretes" class="banner oculto"></div>
 
+  <section id="sec-viagens" class="painel">
+    <form id="form-viagem">
+      <input id="viagem-nome" placeholder="Nome da viagem" required>
+      <label class="campo">Início <input id="viagem-inicio" type="date"></label>
+      <label class="campo">Fim <input id="viagem-fim" type="date"></label>
+      <button type="submit">Criar viagem</button>
+    </form>
+    <div id="lista-viagens"></div>
+  </section>
+  
   <section id="sec-itinerario" class="painel ativo">
     <form id="form-item">
       <input id="title" placeholder="O que fazer?" required>
