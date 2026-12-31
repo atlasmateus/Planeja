@@ -1,4 +1,4 @@
-const CACHE = 'planeja-v9';
+const CACHE = 'planeja-v10';
 const ASSETS = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const ASSETS = [
   './js/ui.js',
   './js/state.js',
   './js/config.js',
+  './js/fab.js',
   './js/trips.js',
   './js/planning.js',
   './js/goals.js',
