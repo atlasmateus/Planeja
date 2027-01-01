@@ -6,6 +6,7 @@ import { renderPlanning, openItemModal } from './planning.js';
 import { renderGoals, openGoalModal } from './goals.js';
 import { setFab } from './fab.js';
 import { deleteWithToast } from './trash.js';
+import { iconEl } from './icons.js';
 
 let currentPanel = 'planning';
 
@@ -121,7 +122,7 @@ export async function renderTripsView(container) {
           currentPanel = 'planning';
           refresh();
         },
-      }, '←'));
+      }, iconEl('back')));
     }
 
     const main = h('div', { class: 'trip-card-main' });
@@ -139,14 +140,14 @@ export async function renderTripsView(container) {
       h('button', {
         type: 'button', class: 'icon-btn', title: t('edit'),
         onclick: (e) => { e.stopPropagation(); openTripModal(trip, refresh); },
-      }, '✏️'),
+      }, iconEl('edit')),
       h('button', {
         type: 'button', class: 'icon-btn', title: t('delete'),
         onclick: async (e) => {
           e.stopPropagation();
           await deleteTrip(trip, refresh);
         },
-      }, '🗑️')
+      }, iconEl('trash'))
     ));
 
     card.appendChild(head);
@@ -206,9 +207,7 @@ export async function renderTripsView(container) {
         updateFab();
       }
 
-      activeRefs = {
-        trip, planPanel, goalsPanel, updateFab,
-      };
+      activeRefs = { trip, planPanel, goalsPanel, updateFab };
     }
 
     list.appendChild(card);
