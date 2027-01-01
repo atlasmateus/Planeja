@@ -1,3 +1,5 @@
+import { EXTRA } from './i18n-extra.js';
+
 const DICT = {
   pt: {
     appName: 'Planeja',
@@ -294,23 +296,47 @@ const DICT = {
 };
 
 export const LANGS = ['pt', 'en', 'fr', 'es'];
-let current = localStorage.getItem('planeja.lang');
-if (!LANGS.includes(current)) current = 'pt';
+for (const l of LANGS) Object.assign(DICT[l], EXTRA[l] || {});
 
-export function getLang() { return current; }
+const LANG_KEY = 'planeja.lang';
+
+function readLangSetting() {
+  const v = localStorage.getItem(LANG_KEY);
+  return (v === 'system' || LANGS.includes(v)) ? v : 'system';
+}
+
+let currentSetting = readLangSetting();
+
+function resolveLang(setting) {
+  if (setting === 'system') {
+    const nav = (navigator.language || 'pt').slice(0, 2).toLowerCase();
+    return LANGS.includes(nav) ? nav : 'pt';
+  }
+  return LANGS.includes(setting) ? setting : 'pt';
+}
+
+export function getLangSetting() {
+  return currentSetting;
+}
+
+export function getLang() {
+  return resolveLang(currentSetting);
+}
 
 export function setLang(l) {
-  if (!LANGS.includes(l)) return;
-  current = l;
-  localStorage.setItem('planeja.lang', l);
+  if (l === 'system' || LANGS.includes(l)) {
+    currentSetting = l;
+    localStorage.setItem(LANG_KEY, l);
+  }
 }
 
 export function locale() {
-  return { pt: 'pt-BR', en: 'en-US', fr: 'fr-FR', es: 'es-ES' }[current] || 'pt-BR';
+  return { pt: 'pt-BR', en: 'en-US', fr: 'fr-FR', es: 'es-ES' }[getLang()] || 'pt-BR';
 }
 
 export function t(key, vars) {
-  const s = (DICT[current] && DICT[current][key]) || DICT.pt[key] || key;
+  const cur = getLang();
+  const s = (DICT[cur] && DICT[cur][key]) || DICT.pt[key] || key;
   if (!vars) return s;
   return s.replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined ? vars[k] : ''));
 }
