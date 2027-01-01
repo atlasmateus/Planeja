@@ -1,7 +1,7 @@
 import { db } from './db.js';
 import { t } from './i18n.js';
 import { h, field, openModal, toast, formatDate } from './ui.js';
-import { createMoneyInput, formatMoney, unitsToCents } from './currency.js';
+import { createMoneyInput, formatMoney, unitsToCents, toBaseCents, convertCents, getBaseCurrency } from './currency.js';
 import { deleteWithToast } from './trash.js';
 import { iconEl } from './icons.js';
 
@@ -13,9 +13,12 @@ function diasAte(dateStr) {
 }
 
 export function openGoalModal(tripId, goal, refresh) {
+  const cur = goal ? goal.currency || 'BRL' : getBaseCurrency();
   const nameInput = h('input', { type: 'text', value: goal?.name || '' });
-  const targetInput = createMoneyInput(unitsToCents(goal?.target));
-  const savedInput = createMoneyInput(unitsToCents(goal?.saved));
+  const targetInput = createMoneyInput(toBaseCents(unitsToCents(goal?.target), cur));
+  const initial_target = targetInput.getCents();
+  const savedInput = createMoneyInput(toBaseCents(unitsToCents(goal?.saved), cur));
+  const initial_saved = savedInput.getCents();
   const deadlineInput = h('input', { type: 'date', value: goal?.deadline || '' });
 
   openModal({
@@ -35,8 +38,11 @@ export function openGoalModal(tripId, goal, refresh) {
       if (goal) {
         await db.goals.update(goal.id, {
           name,
-          target: targetCents / 100,
-          saved: savedCents / 100,
+          target: targetCents === initial_target ? goal.target : targetCents / 100,
+          saved: savedCents === initial_saved ? goal.saved : savedCents / 100,
+          currency: targetCents === initial_target && savedCents === initial_saved ? cur : getBaseCurrency(),
+          ...(targetCents === initial_target && savedCents !== initial_saved ? { target: targetCents / 100 } : {}),
+          ...(savedCents === initial_saved && targetCents !== initial_target ? { saved: savedCents / 100 } : {}),
           deadline: deadlineInput.value,
         });
       } else {
@@ -47,6 +53,7 @@ export function openGoalModal(tripId, goal, refresh) {
           saved: savedCents / 100,
           deadline: deadlineInput.value,
           deposits: [],
+          currency: cur,
         });
       }
       refresh();
@@ -67,8 +74,9 @@ export async function renderGoals(container, tripId) {
   }
 
   for (const meta of metas) {
-    const totalCents = unitsToCents(meta.target);
-    const savedCents = unitsToCents(meta.saved);
+    const cur = meta.currency || 'BRL';
+    const totalCents = toBaseCents(unitsToCents(meta.target), cur);
+    const savedCents = toBaseCents(unitsToCents(meta.saved), cur);
     const pct = totalCents > 0 ? Math.min(100, Math.round((savedCents / totalCents) * 100)) : 0;
     const remaining = Math.max(0, totalCents - savedCents);
 
@@ -106,9 +114,9 @@ export async function renderGoals(container, tripId) {
           const dep = depositInput.getCents();
           if (!dep || dep <= 0) return;
           const deposits = Array.isArray(meta.deposits) ? meta.deposits : [];
-          deposits.push({ amount: dep / 100, date: new Date().toISOString() });
+          deposits.push({ amount: convertCents(dep, getBaseCurrency(), cur) / 100, date: new Date().toISOString() });
           await db.goals.update(meta.id, {
-            saved: (savedCents + dep) / 100,
+            saved: (unitsToCents(meta.saved) + convertCents(dep, getBaseCurrency(), cur)) / 100,
             deposits,
           });
           refresh();
