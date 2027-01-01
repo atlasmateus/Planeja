@@ -1,7 +1,8 @@
 import { db } from './db.js';
 import { t } from './i18n.js';
-import { h, field, openModal, confirmDialog, toast, formatDate, todayISO } from './ui.js';
+import { h, field, openModal, toast, formatDate, todayISO } from './ui.js';
 import { createMoneyInput, formatMoney, unitsToCents } from './currency.js';
+import { deleteWithToast } from './trash.js';
 
 export function openItemModal(tripId, item, refresh) {
   const nameInput = h('input', { type: 'text', value: item?.title || '' });
@@ -12,12 +13,62 @@ export function openItemModal(tripId, item, refresh) {
   const linkInput = h('input', { type: 'url', value: item?.link || '' });
   const notesInput = h('textarea', {}, item?.notes || '');
 
+  let subitems = Array.isArray(item?.subitems)
+    ? item.subitems.map((s) => ({ ...s }))
+    : [];
+
+  const subInput = h('input', { type: 'text', placeholder: t('subitemPlaceholder') });
+  const subAddBtn = h('button', { type: 'button', class: 'btn', onclick: addSub }, t('addSubitem'));
+  const subChips = h('div', { class: 'chips' });
+
+  function addSub() {
+    const title = subInput.value.trim();
+    if (!title) return;
+    subitems.push({
+      id: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+      title,
+      done: false,
+    });
+    subInput.value = '';
+    renderSubChips();
+  }
+
+  subInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addSub();
+    }
+  });
+
+  function renderSubChips() {
+    subChips.innerHTML = '';
+    subitems.forEach((s, idx) => {
+      subChips.appendChild(h('span', { class: 'chip' }, s.title,
+        h('button', {
+          type: 'button',
+          class: 'chip-x',
+          'aria-label': t('delete'),
+          onclick: () => {
+            subitems.splice(idx, 1);
+            renderSubChips();
+          },
+        }, '×')
+      ));
+    });
+    doneInput.disabled = subitems.length > 0;
+  }
+  renderSubChips();
+
   openModal({
     title: item ? t('itemEdit') : t('itemNew'),
     body: [
       field(t('itemName'), nameInput),
       h('div', { class: 'row' }, field(t('itemDate'), dateInput), field(t('itemTime'), timeInput)),
       h('label', { class: 'field-check' }, doneInput, h('span', {}, t('itemDone'))),
+      field(t('subitemsTitle'), h('div', {},
+        h('div', { class: 'row' }, subInput, subAddBtn),
+        subChips
+      )),
       field(t('itemCost'), costInput.el),
       field(t('itemLink'), linkInput),
       field(t('itemComments'), notesInput),
@@ -26,17 +77,24 @@ export function openItemModal(tripId, item, refresh) {
       const title = nameInput.value.trim();
       const date = dateInput.value;
       if (!title || !date) { toast(t('toastRequired')); return false; }
+
+      const done = subitems.length > 0
+        ? subitems.every((s) => s.done)
+        : doneInput.checked;
+
       const cents = costInput.getCents();
       const data = {
         tripId,
         title,
         date,
-        done: doneInput.checked,
+        done,
         time: timeInput.value,
         cost: cents > 0 ? cents / 100 : null,
         link: linkInput.value.trim(),
         notes: notesInput.value.trim(),
+        subitems,
       };
+
       if (item) await db.itinerary.update(item.id, data);
       else await db.itinerary.add(data);
       refresh();
@@ -61,10 +119,20 @@ export async function renderPlanning(container, tripId) {
   }
 
   for (const item of items) {
+    const subs = Array.isArray(item.subitems) ? item.subitems : [];
+    const allSubsDone = subs.length > 0 && subs.every((s) => s.done);
+    const rootDone = subs.length > 0 ? allSubsDone : !!item.done;
+
     const checkbox = h('input', {
-      type: 'checkbox', checked: !!item.done,
+      type: 'checkbox',
+      checked: rootDone,
       onchange: async (e) => {
-        await db.itinerary.update(item.id, { done: e.target.checked });
+        if (subs.length > 0) {
+          const updated = subs.map((s) => ({ ...s, done: e.target.checked }));
+          await db.itinerary.update(item.id, { subitems: updated, done: e.target.checked });
+        } else {
+          await db.itinerary.update(item.id, { done: e.target.checked });
+        }
         refresh();
       },
     });
@@ -80,13 +148,34 @@ export async function renderPlanning(container, tripId) {
       linkEl = h('a', { href, target: '_blank', rel: 'noopener', class: 'link' }, item.link);
     }
 
-    const card = h('div', { class: 'card item-card' + (item.done ? ' done' : '') },
+    const subEl = subs.length ? h('div', { class: 'subitems' }) : null;
+    if (subEl) {
+      for (const s of subs) {
+        const scb = h('input', {
+          type: 'checkbox',
+          checked: !!s.done,
+          onchange: async (ev) => {
+            const updated = subs.map((x) => x.id === s.id ? { ...x, done: ev.target.checked } : x);
+            const doneAll = updated.every((x) => x.done);
+            await db.itinerary.update(item.id, { subitems: updated, done: doneAll });
+            refresh();
+          },
+        });
+        subEl.appendChild(h('label', { class: 'subitem' },
+          scb,
+          h('span', { class: 'subitem-title' + (s.done ? ' done' : '') }, s.title)
+        ));
+      }
+    }
+
+    const card = h('div', { class: 'card item-card' + (rootDone ? ' done' : '') },
       h('div', { class: 'item-row' },
         h('label', { class: 'check' }, checkbox),
         h('div', { class: 'item-main' },
-          h('div', { class: 'item-title' + (item.done ? ' done' : '') }, item.title),
+          h('div', { class: 'item-title' + (rootDone ? ' done' : '') }, item.title),
           metaParts.length ? h('div', { class: 'meta' }, metaParts.join(' · ')) : null,
           item.notes ? h('p', { class: 'notes' }, item.notes) : null,
+          subEl,
           linkEl
         )
       ),
@@ -95,10 +184,7 @@ export async function renderPlanning(container, tripId) {
         h('button', {
           type: 'button', class: 'icon-btn', title: t('delete'),
           onclick: async () => {
-            if (await confirmDialog(t('deleteTitle'), t('itemDeleteConfirm'), t('delete'))) {
-              await db.itinerary.delete(item.id);
-              refresh();
-            }
+            await deleteWithToast([{ entity: 'itinerary', record: item }], item.title, refresh);
           },
         }, '🗑️')
       )
