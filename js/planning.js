@@ -3,6 +3,7 @@ import { t } from './i18n.js';
 import { h, field, openModal, toast, formatDate, todayISO } from './ui.js';
 import { createMoneyInput, formatMoney, unitsToCents } from './currency.js';
 import { deleteWithToast } from './trash.js';
+import { iconEl } from './icons.js';
 
 export function openItemModal(tripId, item, refresh) {
   const nameInput = h('input', { type: 'text', value: item?.title || '' });
@@ -105,7 +106,10 @@ export function openItemModal(tripId, item, refresh) {
 
 export async function renderPlanning(container, tripId) {
   container.innerHTML = '';
-  const refresh = () => renderPlanning(container, tripId);
+  const refresh = () => {
+    window.dispatchEvent(new CustomEvent('planeja:alerts-refresh'));
+    return renderPlanning(container, tripId);
+  };
 
   const items = await db.itinerary.where('tripId').equals(tripId).toArray();
   items.sort((a, b) =>
@@ -180,13 +184,13 @@ export async function renderPlanning(container, tripId) {
         )
       ),
       h('div', { class: 'card-actions' },
-        h('button', { type: 'button', class: 'icon-btn', title: t('edit'), onclick: () => openItemModal(tripId, item, refresh) }, '✏️'),
+        h('button', { type: 'button', class: 'icon-btn', title: t('edit'), onclick: () => openItemModal(tripId, item, refresh) }, iconEl('edit')),
         h('button', {
           type: 'button', class: 'icon-btn', title: t('delete'),
           onclick: async () => {
             await deleteWithToast([{ entity: 'itinerary', record: item }], item.title, refresh);
           },
-        }, '🗑️')
+        }, iconEl('trash'))
       )
     );
     container.appendChild(card);
