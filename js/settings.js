@@ -1,6 +1,6 @@
 import { db } from './db.js';
 import { t, getLangSetting, setLang, LANGS } from './i18n.js';
-import { h, toast, confirmDialog } from './ui.js';
+import { h, field, toast, confirmDialog } from './ui.js';
 import { CURRENCIES, getBaseCurrency, setBaseCurrency } from './currency.js';
 import { APP_VERSION, CREDITS } from './config.js';
 import {
@@ -11,6 +11,7 @@ import {
   getHistoryDays, setHistoryDays,
 } from './prefs.js';
 import { openHistoryModal, purgeOldTrash } from './trash.js';
+import { iconEl } from './icons.js';
 
 let openSection = null;
 
@@ -184,22 +185,47 @@ async function eraseAllData() {
 
   localStorage.removeItem('planeja.viagemAtiva');
   for (const k of Object.keys(localStorage)) {
-    if (k.startsWith('planeja.grupoAtivo.')) localStorage.removeItem(k);
+    if (k.startsWith('planeja.grupoAtivo.') || k.startsWith('planeja.me.')) {
+      localStorage.removeItem(k);
+    }
   }
 
   toast(t('eraseDone'));
   refreshAll();
 }
 
-async function checkUpdates() {
-  toast(t('checking'), 2000);
+async function doCheckUpdates(btn, labelEl) {
+  if (localStorage.getItem('planeja.updateReady') === '1') {
+    location.reload();
+    return;
+  }
+
+  btn.disabled = true;
+  btn.classList.add('spinning');
+  labelEl.textContent = t('checking');
+
+  let found = false;
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
-    if (reg) await reg.update();
-    if (reg?.waiting) toast(t('updateAvailable'), 4000);
-    else toast(t('upToDate'), 3000);
-  } catch {
-    toast(t('upToDate'), 3000);
+    if (reg) {
+      await reg.update();
+      await new Promise((r) => setTimeout(r, 1200));
+      found = !!(reg.waiting || reg.installing);
+    }
+  } catch { /* ignore */ }
+
+  btn.classList.remove('spinning');
+  btn.disabled = false;
+
+  if (found) {
+    localStorage.setItem('planeja.updateReady', '1');
+    toast(t('newVersionFound'));
+    labelEl.textContent = t('clickToUpdate');
+    btn.classList.add('update-ready');
+  } else {
+    toast(t('upToDateMessage'));
+    labelEl.textContent = t('upToDateMessage');
+    setTimeout(() => { labelEl.textContent = t('checkUpdates'); }, 2500);
   }
 }
 
@@ -250,45 +276,68 @@ function renderAppearance(content) {
 
 function renderAlertsHistory(content) {
   const enabled = getAlertsEnabled();
+
   const beforeInput = h('input', {
     type: 'number', min: '0', max: '60',
     value: String(getAlertDaysBefore()),
-    onchange: (e) => setAlertDaysBefore(e.target.value),
+    onchange: (e) => {
+      setAlertDaysBefore(e.target.value);
+      window.dispatchEvent(new CustomEvent('planeja:alerts-refresh'));
+    },
   });
   const afterInput = h('input', {
     type: 'number', min: '0', max: '60',
     value: String(getAlertDaysAfter()),
-    onchange: (e) => setAlertDaysAfter(e.target.value),
+    onchange: (e) => {
+      setAlertDaysAfter(e.target.value);
+      window.dispatchEvent(new CustomEvent('planeja:alerts-refresh'));
+    },
   });
 
-  content.appendChild(innerCard(t('alertsTitle'),
-    h('div', { class: 'row' },
-      h('label', { class: 'field' },
-        h('span', { class: 'field-label' }, t('daysBefore')),
-        beforeInput
-      ),
-      h('label', { class: 'field' },
-        h('span', { class: 'field-label' }, t('daysAfter')),
-        afterInput
-      )
-    ),
+  const alertsCardChildren = [
     h('button', {
       type: 'button',
       class: 'btn ' + (enabled ? 'btn-primary' : ''),
       onclick: () => {
         setAlertsEnabled(!enabled);
+        window.dispatchEvent(new CustomEvent('planeja:alerts-refresh'));
         renderSettingsView(document.getElementById('view'));
       },
-    }, enabled ? t('alertsEnabled') : t('alertsDisabled'))
-  ));
+    }, enabled ? t('alertsEnabled') : t('alertsDisabled')),
+    h('div', { class: 'row' },
+      field(t('daysBefore'), beforeInput),
+      field(t('daysAfter'), afterInput)
+    ),
+  ];
+
+  if ('Notification' in window) {
+    if (Notification.permission === 'default') {
+      alertsCardChildren.push(h('button', {
+        type: 'button', class: 'btn',
+        onclick: async () => {
+          const p = await Notification.requestPermission();
+          if (p === 'granted') {
+            toast(t('notificationsGranted'));
+            window.dispatchEvent(new CustomEvent('planeja:alerts-refresh'));
+          } else {
+            toast(t('notificationsDenied'));
+          }
+          renderSettingsView(document.getElementById('view'));
+        },
+      }, t('allowNotifications')));
+    } else if (Notification.permission === 'granted') {
+      alertsCardChildren.push(h('p', { class: 'meta' }, t('notificationsGranted')));
+    }
+  }
+
+  content.appendChild(innerCard(t('alertsTitle'), ...alertsCardChildren));
 
   content.appendChild(innerCard(t('historyTitle'),
     h('button', {
       type: 'button', class: 'btn',
       onclick: () => openHistoryModal(refreshAll),
     }, t('openHistory')),
-    h('label', { class: 'field' },
-      h('span', { class: 'field-label' }, t('historyRetention')),
+    field(t('historyRetention'),
       optionButtons([
         { value: 30, label: t('days30') },
         { value: 60, label: t('days60') },
@@ -303,13 +352,6 @@ function renderAlertsHistory(content) {
 }
 
 function renderDataSecurity(content) {
-  content.appendChild(innerCard(t('exportSpreadsheet'),
-    h('button', {
-      type: 'button', class: 'btn',
-      onclick: exportSpreadsheet,
-    }, t('exportSpreadsheet'))
-  ));
-
   const fileInput = h('input', {
     type: 'file', accept: 'application/json',
     onchange: async (e) => {
@@ -320,33 +362,51 @@ function renderDataSecurity(content) {
     },
   });
 
-  content.appendChild(innerCard(t('importBackup'),
-    h('label', { class: 'file-label' }, t('importBackup'), fileInput)
-  ));
-
-  content.appendChild(innerCard(t('eraseData'),
-    h('button', {
-      type: 'button', class: 'btn btn-danger',
-      onclick: eraseAllData,
-    }, t('eraseData'))
+  content.appendChild(innerCard(null,
+    h('div', { class: 'btn-stack' },
+      h('button', {
+        type: 'button', class: 'btn btn-green',
+        onclick: exportSpreadsheet,
+      }, t('exportSpreadsheet')),
+      h('label', { class: 'file-label btn-purple' }, t('importBackup'), fileInput),
+      h('button', {
+        type: 'button', class: 'btn btn-danger',
+        onclick: eraseAllData,
+      }, t('eraseData'))
+    )
   ));
 }
 
 function renderUpdateCredits(content) {
-  content.appendChild(innerCard(t('currentVersion'),
-    h('p', { class: 'muted' }, `Planeja v${APP_VERSION}`),
-    h('button', {
-      type: 'button', class: 'btn',
-      onclick: checkUpdates,
-    }, t('checkUpdates'))
+  const updateReady = localStorage.getItem('planeja.updateReady') === '1';
+  const labelEl = h('span', {}, updateReady ? t('clickToUpdate') : t('checkUpdates'));
+  const btn = h('button', {
+    type: 'button',
+    class: 'btn btn-purple update-btn' + (updateReady ? ' update-ready' : ''),
+    onclick: () => doCheckUpdates(btn, labelEl),
+  }, iconEl('refresh', 'spin-icon'), labelEl);
+
+  content.appendChild(innerCard(null,
+    h('div', { class: 'version-row' },
+      h('div', {},
+        h('div', { class: 'meta' }, t('currentVersionLabel')),
+        h('div', { class: 'version-big' }, `v${APP_VERSION}`)
+      ),
+      btn
+    )
   ));
 
-  content.appendChild(innerCard(t('credits'),
-    h('p', { class: 'muted' }, t('creditsText')),
-    h('div', { class: 'btn-grid' },
-      h('a', { href: CREDITS.linkedin, target: '_blank', rel: 'noopener', class: 'opt-btn' }, 'in ' + t('linkedin')),
-      h('a', { href: CREDITS.instagram, target: '_blank', rel: 'noopener', class: 'opt-btn' }, '📷 ' + t('instagram')),
-      h('a', { href: CREDITS.email, class: 'opt-btn' }, '✉️ ' + t('email'))
+  content.appendChild(innerCard(null,
+    h('div', { class: 'credit-head' },
+      h('div', {},
+        h('div', { class: 'credit-label' }, t('createdBy')),
+        h('div', { class: 'credit-name' }, t('creatorName'))
+      ),
+      h('div', { class: 'credit-links' },
+        h('a', { href: CREDITS.linkedin, target: '_blank', rel: 'noopener', class: 'credit-link', title: t('linkedin'), 'aria-label': t('linkedin') }, iconEl('linkedin')),
+        h('a', { href: CREDITS.instagram, target: '_blank', rel: 'noopener', class: 'credit-link', title: t('instagram'), 'aria-label': t('instagram') }, iconEl('instagram')),
+        h('a', { href: CREDITS.email, class: 'credit-link', title: t('email'), 'aria-label': t('email') }, iconEl('mail'))
+      )
     )
   ));
 }
@@ -357,12 +417,12 @@ export function renderSettingsView(container) {
   container.appendChild(h('div', { class: 'view-head' }, h('h2', {}, t('menuSettings'))));
 
   const sections = [
-    { id: 'account', icon: '☁️', title: t('settingsAccount'), render: renderAccount },
-    { id: 'langCurrency', icon: '🌐', title: t('settingsLangCurrency'), render: renderLangCurrency },
-    { id: 'appearance', icon: '🎨', title: t('settingsAppearance'), render: renderAppearance },
-    { id: 'alertsHistory', icon: '🔔', title: t('settingsAlertsHistory'), render: renderAlertsHistory },
-    { id: 'data', icon: '🛡️', title: t('settingsData'), render: renderDataSecurity },
-    { id: 'update', icon: '🚀', title: t('settingsUpdate'), render: renderUpdateCredits },
+    { id: 'account', icon: 'cloud', title: t('settingsAccount'), render: renderAccount },
+    { id: 'langCurrency', icon: 'globe', title: t('settingsLangCurrency'), render: renderLangCurrency },
+    { id: 'appearance', icon: 'palette', title: t('settingsAppearance'), render: renderAppearance },
+    { id: 'alertsHistory', icon: 'bell', title: t('settingsAlertsHistory'), render: renderAlertsHistory },
+    { id: 'data', icon: 'shield', title: t('settingsData'), render: renderDataSecurity },
+    { id: 'update', icon: 'rocket', title: t('settingsUpdate'), render: renderUpdateCredits },
   ];
 
   for (const sec of sections) {
@@ -375,7 +435,7 @@ export function renderSettingsView(container) {
         renderSettingsView(container);
       },
     },
-      h('span', { class: 'accordion-icon' }, sec.icon),
+      h('span', { class: 'accordion-icon' }, iconEl(sec.icon)),
       h('span', { class: 'accordion-title' }, sec.title),
       h('span', { class: 'accordion-chevron' }, isOpen ? '▾' : '▸')
     );
