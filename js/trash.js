@@ -2,6 +2,7 @@ import { db } from './db.js';
 import { t } from './i18n.js';
 import { h, openModal, toast, toastWithActions, formatDate } from './ui.js';
 import { getHistoryDays } from './prefs.js';
+import { iconHtml } from './icons.js';
 
 export async function purgeOldTrash() {
   const days = getHistoryDays();
@@ -120,7 +121,7 @@ export async function deleteWithToast(items, label, after) {
   toastWithActions(t('toastDeleted'), [
     {
       label: t('undo'),
-      icon: '↩️',
+      iconHtml: iconHtml('undo'),
       onClick: async () => {
         await restoreTrash(id);
         window.dispatchEvent(new CustomEvent('planeja:refresh'));
@@ -128,7 +129,7 @@ export async function deleteWithToast(items, label, after) {
     },
     {
       label: t('history'),
-      icon: '🕘',
+      iconHtml: iconHtml('history'),
       onClick: async () => {
         await openHistoryModal(() => window.dispatchEvent(new CustomEvent('planeja:refresh')));
       },
