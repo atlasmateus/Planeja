@@ -1,11 +1,12 @@
 import { db } from './db.js';
 import { t } from './i18n.js';
-import { h, field, makeSelect, openModal, confirmDialog, toast, formatDate, todayISO } from './ui.js';
+import { h, field, makeSelect, openModal, toast, formatDate, todayISO } from './ui.js';
 import {
   CURRENCIES, createMoneyInput, formatMoney, getBaseCurrency,
   toBaseCents, unitsToCents,
 } from './currency.js';
 import { getActiveTripId } from './state.js';
+import { deleteWithToast } from './trash.js';
 
 function activeGroupKey(tripId) { return 'planeja.grupoAtivo.' + tripId; }
 
@@ -322,13 +323,17 @@ export async function renderExpensesView(container) {
     bar.appendChild(h('button', {
       type: 'button', class: 'icon-btn', title: t('delete'),
       onclick: async () => {
-        if (await confirmDialog(t('deleteTitle'), t('groupDeleteConfirm'), t('delete'))) {
-          await db.expenses.where('groupId').equals(group.id).delete();
-          await db.payments.where('groupId').equals(group.id).delete();
-          await db.groups.delete(group.id);
+        const exps = await db.expenses.where('groupId').equals(group.id).toArray();
+        const pays = await db.payments.where('groupId').equals(group.id).toArray();
+        const items = [
+          { entity: 'groups', record: group },
+          ...exps.map((e) => ({ entity: 'expenses', record: e })),
+          ...pays.map((p) => ({ entity: 'payments', record: p })),
+        ];
+        await deleteWithToast(items, group.name, () => {
           localStorage.removeItem(activeGroupKey(tripId));
           refresh();
-        }
+        });
       },
     }, '🗑️'));
   } else {
@@ -380,10 +385,7 @@ export async function renderExpensesView(container) {
           h('button', {
             type: 'button', class: 'icon-btn', title: t('delete'),
             onclick: async () => {
-              if (await confirmDialog(t('deleteTitle'), t('expenseDeleteConfirm'), t('delete'))) {
-                await db.expenses.delete(exp.id);
-                refresh();
-              }
+              await deleteWithToast([{ entity: 'expenses', record: exp }], exp.description, refresh);
             },
           }, '🗑️')
         )
@@ -471,10 +473,7 @@ export async function renderExpensesView(container) {
         h('button', {
           type: 'button', class: 'icon-btn', title: t('delete'),
           onclick: async () => {
-            if (await confirmDialog(t('deleteTitle'), t('paymentDeleteConfirm'), t('delete'))) {
-              await db.payments.delete(pag.id);
-              refresh();
-            }
+            await deleteWithToast([{ entity: 'payments', record: pag }], `${pag.from} → ${pag.to}`, refresh);
           },
         }, '🗑️')
       );
