@@ -3,10 +3,30 @@ import { locale } from './i18n.js';
 export const CURRENCIES = ['BRL', 'USD', 'EUR', 'GBP', 'ARS'];
 
 // Taxas estáticas relativas ao BRL (1 unidade da moeda em BRL).
-// Substituir por API de câmbio na etapa de conversão.
-const RATES = { BRL: 1, USD: 5.4, EUR: 5.9, GBP: 6.9, ARS: 0.0055 };
+// Valores abaixo são só reserva; updateRates() busca os atuais (open.er-api.com).
+let RATES = { BRL: 1, USD: 5.4, EUR: 5.9, GBP: 6.9, ARS: 0.0055 };
 
 const BASE_KEY = 'planeja.currency';
+const RATES_KEY = 'planeja.rates';
+
+try { RATES = { ...RATES, ...JSON.parse(localStorage.getItem(RATES_KEY))?.rates }; } catch { /* usa reserva */ }
+
+export async function updateRates() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(RATES_KEY));
+    if (saved && Date.now() - saved.at < 43200000) return false;
+    const data = await (await fetch('https://open.er-api.com/v6/latest/BRL')).json();
+    const rates = { BRL: 1 };
+    for (const c of CURRENCIES) {
+      if (c === 'BRL') continue;
+      if (!(data.rates?.[c] > 0)) return false;
+      rates[c] = 1 / data.rates[c];
+    }
+    RATES = rates;
+    localStorage.setItem(RATES_KEY, JSON.stringify({ at: Date.now(), rates }));
+    return true;
+  } catch { return false; }
+}
 
 export function getBaseCurrency() {
   const c = localStorage.getItem(BASE_KEY);
@@ -25,6 +45,10 @@ export function toBaseCents(cents, currency) {
   const from = RATES[currency] ?? 1;
   const base = RATES[getBaseCurrency()] ?? 1;
   return Math.round((Number(cents) || 0) * from / base);
+}
+
+export function convertCents(cents, from, to) {
+  return Math.round((Number(cents) || 0) * (RATES[from] ?? 1) / (RATES[to] ?? 1));
 }
 
 export function formatMoney(cents, currency = getBaseCurrency()) {
