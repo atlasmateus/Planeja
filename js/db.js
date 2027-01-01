@@ -59,3 +59,17 @@ db.version(5).stores({
     if (!exp.date) exp.date = (exp.createdAt || new Date().toISOString()).slice(0, 10);
   });
 });
+
+db.version(6).stores({
+  trips: '++id, name',
+  itinerary: '++id, tripId, date, title',
+  goals: '++id, tripId, category, deadline',
+  groups: '++id, tripId, name',
+  expenses: '++id, groupId, paidBy',
+  payments: '++id, groupId, from, to',
+  trash: '++id, deletedAt, entity',
+}).upgrade(async (tx) => {
+  await tx.table('itinerary').toCollection().modify((item) => {
+    if (!Array.isArray(item.subitems)) item.subitems = [];
+  });
+});
