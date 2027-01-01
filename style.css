@@ -645,3 +645,33 @@ button:disabled { opacity: .6; }
   .nav-btn { width: 56px; height: 56px; }
   .fab { right: 24px; bottom: 100px; }
 }
+
+/* Cabeçalho em duas ilhas */
+.top-bar { position: fixed; inset: 0 0 auto; height: 0; z-index: 130; }
+.title-island, .bell-btn { position: fixed; top: calc(12px + env(safe-area-inset-top)); height: 44px; }
+.title-island { left: calc(14px + env(safe-area-inset-left)); display: flex; align-items: center; gap: .5rem; padding: 0 .9rem 0 .5rem; border-radius: 14px; background: var(--nav-bg); border: 1px solid var(--nav-border); box-shadow: var(--nav-shadow); backdrop-filter: blur(18px) saturate(165%); -webkit-backdrop-filter: blur(18px) saturate(165%); }
+.title-island img { width: 30px; height: 30px; }
+.title-island h1 { margin: 0; font-size: 1.1rem; }
+.view { padding-top: calc(70px + env(safe-area-inset-top)); }
+.view-head { display: none; }
+.toast-stack { top: calc(64px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); }
+.bell-badge.oculto { display: none; }
+.nav-indicator { transition: transform .35s cubic-bezier(.4,0,.2,1), width .35s, height .35s; }
+
+.version-big { font-size: 1.05rem; }
+.credit-name { font-size: 1rem; }
+
+.exp-date { display: flex; flex-direction: column; align-items: center; justify-content: center; align-self: stretch; min-width: 46px; line-height: 1.1; }
+.exp-month { font-size: .8rem; font-weight: 600; }
+.exp-day { font-size: 1.6rem; font-weight: 800; }
+
+.add-row { display: flex; gap: .5rem; align-items: center; }
+.add-row input { flex: 1; min-width: 0; }
+.btn-plus { flex: 0 0 42px; font-size: 1.4rem; line-height: 1; }
+
+.settlement-row { flex-wrap: nowrap; }
+.settlement-info { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.settlement-actions { flex-shrink: 0; }
+.settlement-actions .money-input { width: clamp(72px, 22vw, 120px); }
+.btn-ico { display: none; }
+@media (max-width: 520px) { .btn-text { display: none; } .btn-ico { display: inline; } }
