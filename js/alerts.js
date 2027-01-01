@@ -80,19 +80,19 @@ export function initBell(onOpen) {
 
   bellEl = h('button', {
     type: 'button',
-    class: 'bell-btn oculto',
+    class: 'bell-btn',
     'aria-label': t('alertsBellAria'),
     title: t('alertsBellAria'),
     onclick: onOpen,
   },
     iconEl('bell', 'bell-ico'),
-    h('span', { class: 'bell-badge' }, '0')
+    h('span', { class: 'bell-badge oculto' }, '0')
   );
   slot.appendChild(bellEl);
   badgeEl = bellEl.querySelector('.bell-badge');
 
   setInterval(() => {
-    if (!bellEl || bellEl.classList.contains('oculto')) return;
+    if (!bellEl || !wasVisible) return;
     bellEl.classList.add('shake');
     setTimeout(() => bellEl && bellEl.classList.remove('shake'), 900);
   }, 20000);
@@ -102,11 +102,13 @@ export async function refreshAlerts() {
   const alerts = await computeAlerts();
   const count = alerts.length;
 
-  if (badgeEl) badgeEl.textContent = String(count);
+  if (badgeEl) {
+    badgeEl.textContent = String(count);
+    badgeEl.classList.toggle('oculto', !count);
+  }
 
   if (bellEl) {
     if (count > 0) {
-      bellEl.classList.remove('oculto');
       if (!wasVisible) {
         bellEl.classList.add('pop-in');
         setTimeout(() => bellEl && bellEl.classList.remove('pop-in'), 500);
@@ -114,8 +116,6 @@ export async function refreshAlerts() {
           ? t('alertCountOne', { n: count })
           : t('alertCountMany', { n: count }));
       }
-    } else {
-      bellEl.classList.add('oculto');
     }
     wasVisible = count > 0;
   }
@@ -152,8 +152,6 @@ export async function openAlertsPopup() {
           }
         },
       }, t('allowNotifications')));
-    } else if (Notification.permission === 'granted') {
-      body.appendChild(h('p', { class: 'meta' }, t('notificationsGranted')));
     }
   }
 
