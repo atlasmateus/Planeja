@@ -74,6 +74,7 @@ function openTripModal(trip, refresh) {
         currentPanel = 'planning';
       }
       refresh();
+      if (!trip) window.dispatchEvent(new CustomEvent('planeja:trip-selected'));
       return true;
     },
   });
@@ -158,6 +159,7 @@ export async function renderTripsView(container) {
         setActiveTripId(trip.id);
         currentPanel = 'planning';
         refresh();
+        window.dispatchEvent(new CustomEvent('planeja:trip-selected'));
       });
     }
 
