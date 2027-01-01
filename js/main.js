@@ -1,4 +1,5 @@
 import { db } from './db.js';
+import { updateRates } from './currency.js';
 import { t, getLang } from './i18n.js';
 import { h, toast } from './ui.js';
 import { APP_VERSION } from './config.js';
@@ -41,8 +42,22 @@ function positionIndicator() {
     `translate(${btnRect.left - navRect.left - navEl.clientLeft}px, ${btnRect.top - navRect.top - navEl.clientTop}px)`;
 }
 
+let returnTo = null;
+
+function updateNav() {
+  for (const btn of navEl.querySelectorAll('.nav-btn')) {
+    const item = NAV.find((n) => n.id === btn.dataset.id);
+    const active = item.id === currentMenu;
+    btn.classList.toggle('active', active);
+    btn.title = t(item.label);
+    btn.setAttribute('aria-label', t(item.label));
+    if (active) document.getElementById('page-title').textContent = t(item.label);
+  }
+  requestAnimationFrame(positionIndicator);
+}
+
 function renderNav() {
-  navEl.innerHTML = '';
+  if (navEl.children.length) return updateNav();
   const indicator = document.createElement('span');
   indicator.className = 'nav-indicator';
   navEl.appendChild(indicator);
@@ -51,11 +66,13 @@ function renderNav() {
     const active = currentMenu === item.id;
     navEl.appendChild(h('button', {
       type: 'button',
+      'data-id': item.id,
       class: 'nav-btn' + (active ? ' active' : ''),
       'aria-label': t(item.label),
       title: t(item.label),
       'aria-current': active ? 'page' : false,
       onclick: () => {
+        returnTo = null;
         if (currentMenu === item.id) {
           if (item.id === 'trips') {
             setActiveTripId(null);
@@ -74,7 +91,7 @@ function renderNav() {
     }, makeNavIcon(item.icon)));
   }
 
-  requestAnimationFrame(positionIndicator);
+  updateNav();
 }
 
 async function renderView() {
@@ -107,8 +124,18 @@ window.addEventListener('planeja:alerts-refresh', () => {
 window.addEventListener('planeja:go-menu', async (e) => {
   const target = e.detail;
   if (!['trips', 'expenses', 'settings'].includes(target)) return;
+  returnTo = target === 'trips' && currentMenu === 'expenses' ? 'expenses' : null;
   currentMenu = target;
   if (target === 'expenses') resetExpensesSelection();
+  renderNav();
+  await renderView();
+});
+
+window.addEventListener('planeja:trip-selected', async () => {
+  if (!returnTo) return;
+  currentMenu = returnTo;
+  returnTo = null;
+  resetExpensesSelection();
   renderNav();
   await renderView();
 });
@@ -134,6 +161,7 @@ async function init() {
   renderNav();
   await renderView();
   await refreshAlerts();
+  updateRates().then((ok) => { if (ok) window.dispatchEvent(new CustomEvent('planeja:refresh')); });
 
   setTimeout(() => {
     const sp = document.getElementById('splash');
