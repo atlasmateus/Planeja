@@ -3,39 +3,50 @@ import { t, getLang } from './i18n.js';
 import { h, toast } from './ui.js';
 import { APP_VERSION } from './config.js';
 import { renderTripsView } from './trips.js';
-import { renderExpensesView } from './expenses.js';
+import { renderExpensesView, resetExpensesSelection } from './expenses.js';
 import { renderSettingsView } from './settings.js';
-import { checkGoalNotifications } from './goals.js';
 import { initFab, hideFab } from './fab.js';
 import { initTheme } from './prefs.js';
 import { purgeOldTrash } from './trash.js';
 import { setActiveTripId } from './state.js';
-
-const ICONS = {
-  trips: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 12h18"/></svg>`,
-  expenses: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9 8h6M9 12h6"/></svg>`,
-  settings: `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="currentColor" stroke="none"/><circle cx="16" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="10" cy="18" r="2" fill="currentColor" stroke="none"/></svg>`,
-};
+import { initBell, refreshAlerts, openAlertsPopup } from './alerts.js';
+import { iconHtml } from './icons.js';
 
 const NAV = [
-  { id: 'trips', icon: ICONS.trips, label: 'menuTrips' },
-  { id: 'expenses', icon: ICONS.expenses, label: 'menuExpenses' },
-  { id: 'settings', icon: ICONS.settings, label: 'menuSettings' },
+  { id: 'trips', icon: 'navTrips', label: 'menuTrips' },
+  { id: 'expenses', icon: 'navExpenses', label: 'menuExpenses' },
+  { id: 'settings', icon: 'navSettings', label: 'menuSettings' },
 ];
 
 let currentMenu = 'trips';
 const navEl = document.getElementById('bottom-nav');
 const viewEl = document.getElementById('view');
 
-function makeNavIcon(svg) {
+function makeNavIcon(name) {
   const span = document.createElement('span');
   span.className = 'nav-icon';
-  span.innerHTML = svg;
+  span.innerHTML = iconHtml(name);
   return span;
+}
+
+function positionIndicator() {
+  const indicator = navEl.querySelector('.nav-indicator');
+  const activeBtn = navEl.querySelector('.nav-btn.active');
+  if (!indicator || !activeBtn) return;
+  const navRect = navEl.getBoundingClientRect();
+  const btnRect = activeBtn.getBoundingClientRect();
+  indicator.style.width = btnRect.width + 'px';
+  indicator.style.height = btnRect.height + 'px';
+  indicator.style.transform =
+    `translate(${btnRect.left - navRect.left - navEl.clientLeft}px, ${btnRect.top - navRect.top - navEl.clientTop}px)`;
 }
 
 function renderNav() {
   navEl.innerHTML = '';
+  const indicator = document.createElement('span');
+  indicator.className = 'nav-indicator';
+  navEl.appendChild(indicator);
+
   for (const item of NAV) {
     const active = currentMenu === item.id;
     navEl.appendChild(h('button', {
@@ -49,23 +60,32 @@ function renderNav() {
           if (item.id === 'trips') {
             setActiveTripId(null);
             renderView();
+          } else if (item.id === 'expenses') {
+            resetExpensesSelection();
+            renderView();
           }
           return;
         }
         currentMenu = item.id;
+        if (item.id === 'expenses') resetExpensesSelection();
         renderNav();
         renderView();
       },
     }, makeNavIcon(item.icon)));
   }
+
+  requestAnimationFrame(positionIndicator);
 }
 
 async function renderView() {
   viewEl.innerHTML = '';
   hideFab();
+
   if (currentMenu === 'trips') await renderTripsView(viewEl);
   else if (currentMenu === 'expenses') await renderExpensesView(viewEl);
   else renderSettingsView(viewEl);
+
+  refreshAlerts().catch(() => {});
 }
 
 function applyDocumentMeta() {
@@ -77,10 +97,27 @@ window.addEventListener('planeja:refresh', async () => {
   applyDocumentMeta();
   renderNav();
   await renderView();
+  refreshAlerts().catch(() => {});
 });
+
+window.addEventListener('planeja:alerts-refresh', () => {
+  refreshAlerts().catch(() => {});
+});
+
+window.addEventListener('planeja:go-menu', async (e) => {
+  const target = e.detail;
+  if (!['trips', 'expenses', 'settings'].includes(target)) return;
+  currentMenu = target;
+  if (target === 'expenses') resetExpensesSelection();
+  renderNav();
+  await renderView();
+});
+
+window.addEventListener('resize', positionIndicator);
 
 async function init() {
   initTheme();
+  localStorage.removeItem('planeja.updateReady');
 
   document.getElementById('splash-version').textContent = 'v' + APP_VERSION;
   applyDocumentMeta();
@@ -93,9 +130,10 @@ async function init() {
   }
 
   initFab();
+  initBell(openAlertsPopup);
   renderNav();
   await renderView();
-  await checkGoalNotifications();
+  await refreshAlerts();
 
   setTimeout(() => {
     const sp = document.getElementById('splash');
