@@ -87,6 +87,19 @@ async function exportSpreadsheet() {
   toast(t('spreadsheetExported'));
 }
 
+async function exportBackup() {
+  const data = {};
+  for (const name of ['trips', 'itinerary', 'goals', 'groups', 'expenses', 'payments']) {
+    data[name] = await db[name].toArray();
+  }
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `planeja-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 async function importBackup(file) {
   let dados;
   try {
@@ -106,7 +119,7 @@ async function importBackup(file) {
 
   await db.transaction(
     'rw',
-    db.trips, db.itinerary, db.goals, db.groups, db.expenses, db.payments,
+    db.trips, db.itinerary, db.goals, db.groups, db.expenses, db.payments, db.trash,
     async () => {
       await db.itinerary.clear();
       await db.goals.clear();
@@ -114,6 +127,7 @@ async function importBackup(file) {
       await db.expenses.clear();
       await db.payments.clear();
       await db.trips.clear();
+      await db.trash.clear();
 
       if (dados.trips?.length) await db.trips.bulkAdd(dados.trips);
       if (dados.itinerary?.length) await db.itinerary.bulkAdd(dados.itinerary);
@@ -312,7 +326,7 @@ function renderAlertsHistory(content) {
 
   if ('Notification' in window) {
     if (Notification.permission === 'default') {
-      alertsCardChildren.push(h('button', {
+      alertsCardChildren.unshift(h('button', {
         type: 'button', class: 'btn',
         onclick: async () => {
           const p = await Notification.requestPermission();
@@ -325,8 +339,6 @@ function renderAlertsHistory(content) {
           renderSettingsView(document.getElementById('view'));
         },
       }, t('allowNotifications')));
-    } else if (Notification.permission === 'granted') {
-      alertsCardChildren.push(h('p', { class: 'meta' }, t('notificationsGranted')));
     }
   }
 
@@ -368,6 +380,7 @@ function renderDataSecurity(content) {
         type: 'button', class: 'btn btn-green',
         onclick: exportSpreadsheet,
       }, t('exportSpreadsheet')),
+      h('button', { type: 'button', class: 'btn btn-green', onclick: exportBackup }, t('exportBackup')),
       h('label', { class: 'file-label btn-purple' }, t('importBackup'), fileInput),
       h('button', {
         type: 'button', class: 'btn btn-danger',
