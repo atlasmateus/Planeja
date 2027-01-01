@@ -35,13 +35,13 @@ function setMe(groupId, name) {
 }
 
 function formatMonthDay(dateStr) {
-  if (!dateStr) return '';
+  if (!dateStr) return [];
   const d = new Date(dateStr + 'T00:00:00');
-  if (isNaN(d)) return '';
+  if (isNaN(d)) return [];
   const month = new Intl.DateTimeFormat(locale(), { month: 'short' })
     .format(d).replace('.', '').toUpperCase();
   const day = String(d.getDate()).padStart(2, '0');
-  return `${month}/${day}`;
+  return [h('span', { class: 'exp-month' }, month), h('span', { class: 'exp-day' }, day)];
 }
 
 function expensePartsCents(exp) {
@@ -86,7 +86,7 @@ export function computeBalances(participants, expenses, payments) {
   }
 
   for (const pay of payments) {
-    const v = unitsToCents(pay.amount);
+    const v = toBaseCents(unitsToCents(pay.amount), pay.currency || 'BRL');
     if (bal[pay.from] !== undefined) bal[pay.from] += v;
     if (bal[pay.to] !== undefined) bal[pay.to] -= v;
   }
@@ -157,8 +157,8 @@ function openGroupModal(tripId, group, refresh) {
     body: [
       field(t('groupName'), nameInput),
       field(t('groupParticipants'), h('div', {},
-        h('div', { class: 'row' }, personInput,
-          h('button', { type: 'button', class: 'btn', onclick: addPerson }, t('groupAddPerson'))
+        h('div', { class: 'add-row' }, personInput,
+          h('button', { type: 'button', class: 'btn btn-plus', title: t('groupAddPerson'), 'aria-label': t('groupAddPerson'), onclick: addPerson }, '+')
         ),
         chips
       )),
@@ -326,7 +326,8 @@ function openExpenseModal(group, expense, refresh) {
         paidBy,
         splitAmong: among,
         splitAmounts,
-        date: dateInput.value,
+        date: dateInput.value || expense?.createdAt?.slice(0, 10) || todayISO(),
+        createdAt: expense?.createdAt || new Date().toISOString(),
         createdBy: expense?.createdBy || me,
       };
 
@@ -355,13 +356,12 @@ async function openSettlementModal(group, refresh) {
   for (const a of settlements) {
     const mi = createMoneyInput(a.cents);
     const row = h('div', { class: 'card settlement-row' },
-      h('div', { class: 'settlement-info' },
-        h('div', {}, t('settlementLine', { from: a.de, amount: formatMoney(a.cents), to: a.para }))
-      ),
+      h('div', { class: 'settlement-info' }, `${a.de} → ${a.para}`),
       h('div', { class: 'settlement-actions' },
+        h('span', { class: 'meta' }, getBaseCurrency()),
         mi.el,
         h('button', {
-          type: 'button', class: 'btn btn-primary',
+          type: 'button', class: 'btn btn-primary', title: t('registerPayment'), 'aria-label': t('registerPayment'),
           onclick: async () => {
             const cents = mi.getCents();
             if (!cents || cents <= 0) return;
@@ -370,6 +370,7 @@ async function openSettlementModal(group, refresh) {
               from: a.de,
               to: a.para,
               amount: cents / 100,
+              currency: getBaseCurrency(),
               date: new Date().toISOString(),
             });
             toast(t('paymentRegistered'));
@@ -377,7 +378,9 @@ async function openSettlementModal(group, refresh) {
             if (closeBtn) closeBtn.click();
             refresh();
           },
-        }, t('registerPayment'))
+        },
+          h('span', { class: 'btn-text' }, t('registerPayment')),
+          h('span', { class: 'btn-ico', 'aria-hidden': 'true' }, '✓'))
       )
     );
     body.appendChild(row);
@@ -446,7 +449,7 @@ async function renderGastosPanel(container, group, refreshAll) {
       main.appendChild(partsEl);
     }
 
-    card.appendChild(h('div', { class: 'exp-date' }, formatMonthDay(exp.date)));
+    card.appendChild(h('div', { class: 'exp-date' }, ...formatMonthDay(exp.date)));
     card.appendChild(main);
     card.appendChild(h('div', { class: 'card-actions' },
       h('button', {
@@ -536,7 +539,7 @@ async function renderAmigosPanel(container, group, refreshAll) {
         h('div', {}, t('paymentLine', {
           from: pag.from,
           to: pag.to,
-          amount: formatMoney(unitsToCents(pag.amount)),
+          amount: formatMoney(unitsToCents(pag.amount), pag.currency || 'BRL'),
           date: formatDate(pag.date),
         }))
       ),
