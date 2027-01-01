@@ -52,17 +52,47 @@ export function formatDate(value) {
 }
 
 let toastTimer = null;
+
 export function toast(msg, ms = 3000) {
   const el = document.getElementById('toast');
   if (!el) return;
   clearTimeout(toastTimer);
-  el.textContent = msg;
+  el.innerHTML = '';
+  el.appendChild(h('span', { class: 'toast-text' }, msg));
+  el.classList.remove('oculto');
+  toastTimer = setTimeout(() => el.classList.add('oculto'), ms);
+}
+
+export function toastWithActions(msg, actions = [], ms = 5000) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  clearTimeout(toastTimer);
+  el.innerHTML = '';
+  el.appendChild(h('span', { class: 'toast-text' }, msg));
+
+  const wrap = h('div', { class: 'toast-actions' });
+  for (const a of actions) {
+    wrap.appendChild(h('button', {
+      type: 'button',
+      class: 'toast-btn',
+      title: a.label || '',
+      'aria-label': a.label || '',
+      onclick: async (e) => {
+        e.stopPropagation();
+        clearTimeout(toastTimer);
+        el.classList.add('oculto');
+        if (a.onClick) await a.onClick();
+      },
+    }, a.icon || a.label || ''));
+  }
+  el.appendChild(wrap);
   el.classList.remove('oculto');
   toastTimer = setTimeout(() => el.classList.add('oculto'), ms);
 }
 
 export function openModal({ title, body, saveLabel, cancelLabel, onSave, hideSave = false, danger = false }) {
   return new Promise((resolve) => {
+    let closed = false;
     const backdrop = h('div', { class: 'modal-backdrop' });
     const box = h('div', { class: 'modal-box' });
     const modal = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, box);
@@ -75,10 +105,14 @@ export function openModal({ title, body, saveLabel, cancelLabel, onSave, hideSav
       backdrop.remove();
       resolve(val);
     }
-    let closed = false;
+
     function onKey(e) { if (e.key === 'Escape') close(false); }
 
-    const closeBtn = h('button', { type: 'button', class: 'modal-close', 'aria-label': t('close'), onclick: () => close(false) }, '×');
+    const closeBtn = h('button', {
+      type: 'button', class: 'modal-close', 'aria-label': t('close'),
+      onclick: () => close(false),
+    }, '×');
+
     const head = h('div', { class: 'modal-head' }, h('h3', {}, title), closeBtn);
 
     const content = h('div', { class: 'modal-body' });
