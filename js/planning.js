@@ -1,7 +1,7 @@
 import { db } from './db.js';
 import { t } from './i18n.js';
 import { h, field, openModal, toast, formatDate, todayISO } from './ui.js';
-import { createMoneyInput, formatMoney, unitsToCents } from './currency.js';
+import { createMoneyInput, formatMoney, unitsToCents, toBaseCents, convertCents, getBaseCurrency } from './currency.js';
 import { deleteWithToast } from './trash.js';
 import { iconEl } from './icons.js';
 
@@ -10,7 +10,8 @@ export function openItemModal(tripId, item, refresh) {
   const dateInput = h('input', { type: 'date', value: item?.date || todayISO() });
   const doneInput = h('input', { type: 'checkbox', checked: !!item?.done });
   const timeInput = h('input', { type: 'time', value: item?.time || '' });
-  const costInput = createMoneyInput(unitsToCents(item?.cost));
+  const costInput = createMoneyInput(toBaseCents(unitsToCents(item?.cost), item?.currency || 'BRL'));
+  const initialCost = costInput.getCents();
   const linkInput = h('input', { type: 'url', value: item?.link || '' });
   const notesInput = h('textarea', {}, item?.notes || '');
 
@@ -19,7 +20,7 @@ export function openItemModal(tripId, item, refresh) {
     : [];
 
   const subInput = h('input', { type: 'text', placeholder: t('subitemPlaceholder') });
-  const subAddBtn = h('button', { type: 'button', class: 'btn', onclick: addSub }, t('addSubitem'));
+  const subAddBtn = h('button', { type: 'button', class: 'btn btn-plus', title: t('addSubitem'), 'aria-label': t('addSubitem'), onclick: addSub }, '+');
   const subChips = h('div', { class: 'chips' });
 
   function addSub() {
@@ -67,7 +68,7 @@ export function openItemModal(tripId, item, refresh) {
       h('div', { class: 'row' }, field(t('itemDate'), dateInput), field(t('itemTime'), timeInput)),
       h('label', { class: 'field-check' }, doneInput, h('span', {}, t('itemDone'))),
       field(t('subitemsTitle'), h('div', {},
-        h('div', { class: 'row' }, subInput, subAddBtn),
+        h('div', { class: 'add-row' }, subInput, subAddBtn),
         subChips
       )),
       field(t('itemCost'), costInput.el),
@@ -91,6 +92,8 @@ export function openItemModal(tripId, item, refresh) {
         done,
         time: timeInput.value,
         cost: cents > 0 ? cents / 100 : null,
+        currency: getBaseCurrency(),
+        ...(item && cents === initialCost ? { cost: item.cost, currency: item.currency || 'BRL' } : {}),
         link: linkInput.value.trim(),
         notes: notesInput.value.trim(),
         subitems,
@@ -144,7 +147,7 @@ export async function renderPlanning(container, tripId) {
     const metaParts = [];
     if (item.date) metaParts.push(formatDate(item.date));
     if (item.time) metaParts.push(item.time);
-    if (item.cost) metaParts.push(formatMoney(unitsToCents(item.cost)));
+    if (item.cost) metaParts.push(formatMoney(toBaseCents(unitsToCents(item.cost), item.currency || 'BRL')));
 
     let linkEl = null;
     if (item.link) {
