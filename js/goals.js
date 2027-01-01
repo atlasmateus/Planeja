@@ -1,7 +1,9 @@
 import { db } from './db.js';
 import { t } from './i18n.js';
-import { h, field, openModal, confirmDialog, toast, formatDate, todayISO } from './ui.js';
+import { h, field, openModal, toast, formatDate, todayISO } from './ui.js';
 import { createMoneyInput, formatMoney, unitsToCents } from './currency.js';
+import { deleteWithToast } from './trash.js';
+import { getAlertsEnabled, getAlertDaysBefore, getAlertDaysAfter } from './prefs.js';
 
 function diasAte(dateStr) {
   if (!dateStr) return null;
@@ -11,16 +13,27 @@ function diasAte(dateStr) {
 }
 
 function reminderText(meta) {
+  if (!getAlertsEnabled()) return null;
+
   const totalCents = unitsToCents(meta.target);
   const savedCents = unitsToCents(meta.saved);
   const remaining = Math.max(0, totalCents - savedCents);
   if (totalCents > 0 && savedCents >= totalCents) return null;
+
   const d = diasAte(meta.deadline);
   if (d === null) return null;
+
+  const before = getAlertDaysBefore();
+  const after = getAlertDaysAfter();
   const amount = formatMoney(remaining);
-  if (d < 0) return t('goalReminderOverdue', { name: meta.name, d: Math.abs(d), amount });
+
+  if (d < 0) {
+    const overdue = Math.abs(d);
+    if (overdue < after) return null;
+    return t('goalReminderOverdue', { name: meta.name, d: overdue, amount });
+  }
   if (d === 0) return t('goalReminderToday', { name: meta.name, amount });
-  if (d <= 7) return t('goalReminderSoon', { name: meta.name, d, amount });
+  if (d > 0 && d <= before) return t('goalReminderSoon', { name: meta.name, d, amount });
   return null;
 }
 
@@ -177,10 +190,7 @@ export async function renderGoals(container, tripId) {
           h('button', {
             type: 'button', class: 'icon-btn', title: t('delete'),
             onclick: async () => {
-              if (await confirmDialog(t('deleteTitle'), t('goalDeleteConfirm'), t('delete'))) {
-                await db.goals.delete(meta.id);
-                refresh();
-              }
+              await deleteWithToast([{ entity: 'goals', record: meta }], meta.name, refresh);
             },
           }, '🗑️')
         )
