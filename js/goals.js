@@ -1,56 +1,15 @@
 import { db } from './db.js';
 import { t } from './i18n.js';
-import { h, field, openModal, toast, formatDate, todayISO } from './ui.js';
+import { h, field, openModal, toast, formatDate } from './ui.js';
 import { createMoneyInput, formatMoney, unitsToCents } from './currency.js';
 import { deleteWithToast } from './trash.js';
-import { getAlertsEnabled, getAlertDaysBefore, getAlertDaysAfter } from './prefs.js';
+import { iconEl } from './icons.js';
 
 function diasAte(dateStr) {
   if (!dateStr) return null;
   const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
   const alvo = new Date(dateStr + 'T00:00:00');
   return Math.round((alvo - hoje) / 86400000);
-}
-
-function reminderText(meta) {
-  if (!getAlertsEnabled()) return null;
-
-  const totalCents = unitsToCents(meta.target);
-  const savedCents = unitsToCents(meta.saved);
-  const remaining = Math.max(0, totalCents - savedCents);
-  if (totalCents > 0 && savedCents >= totalCents) return null;
-
-  const d = diasAte(meta.deadline);
-  if (d === null) return null;
-
-  const before = getAlertDaysBefore();
-  const after = getAlertDaysAfter();
-  const amount = formatMoney(remaining);
-
-  if (d < 0) {
-    const overdue = Math.abs(d);
-    if (overdue < after) return null;
-    return t('goalReminderOverdue', { name: meta.name, d: overdue, amount });
-  }
-  if (d === 0) return t('goalReminderToday', { name: meta.name, amount });
-  if (d > 0 && d <= before) return t('goalReminderSoon', { name: meta.name, d, amount });
-  return null;
-}
-
-export async function checkGoalNotifications() {
-  if (!('Notification' in window) || Notification.permission !== 'granted') return;
-  const metas = await db.goals.toArray();
-  const hoje = todayISO();
-  for (const meta of metas) {
-    const msg = reminderText(meta);
-    if (!msg) continue;
-    const key = 'planeja.notif.' + meta.id;
-    if (localStorage.getItem(key) === hoje) continue;
-    try {
-      new Notification(t('goalReminderNotifTitle'), { body: msg, icon: 'icon-192.png' });
-      localStorage.setItem(key, hoje);
-    } catch { /* ignore */ }
-  }
 }
 
 export function openGoalModal(tripId, goal, refresh) {
@@ -101,26 +60,6 @@ export async function renderGoals(container, tripId) {
   const refresh = () => renderGoals(container, tripId);
 
   const metas = await db.goals.where('tripId').equals(tripId).toArray();
-
-  const avisos = metas.map(reminderText).filter(Boolean);
-  if (avisos.length) {
-    const banner = h('div', { class: 'banner' });
-    for (const texto of avisos) banner.appendChild(h('p', {}, '⏰ ' + texto));
-    if ('Notification' in window && Notification.permission === 'default') {
-      banner.appendChild(h('button', {
-        type: 'button', class: 'btn',
-        onclick: async () => {
-          const p = await Notification.requestPermission();
-          if (p === 'granted') {
-            toast(t('notificationsOn'));
-            await checkGoalNotifications();
-            refresh();
-          }
-        },
-      }, t('enableNotifications')));
-    }
-    container.appendChild(banner);
-  }
 
   if (!metas.length) {
     container.appendChild(h('p', { class: 'muted' }, t('goalsEmpty')));
@@ -186,13 +125,13 @@ export async function renderGoals(container, tripId) {
       h('div', { class: 'goal-actions' },
         depositRow,
         h('div', { class: 'card-actions' },
-          h('button', { type: 'button', class: 'icon-btn', title: t('edit'), onclick: () => openGoalModal(tripId, meta, refresh) }, '✏️'),
+          h('button', { type: 'button', class: 'icon-btn', title: t('edit'), onclick: () => openGoalModal(tripId, meta, refresh) }, iconEl('edit')),
           h('button', {
             type: 'button', class: 'icon-btn', title: t('delete'),
             onclick: async () => {
               await deleteWithToast([{ entity: 'goals', record: meta }], meta.name, refresh);
             },
-          }, '🗑️')
+          }, iconEl('trash'))
         )
       )
     );
