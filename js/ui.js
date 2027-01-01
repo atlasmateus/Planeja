@@ -51,43 +51,51 @@ export function formatDate(value) {
   return new Intl.DateTimeFormat(locale(), { year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 }
 
-let toastTimer = null;
-
 export function toast(msg, ms = 3000) {
-  const el = document.getElementById('toast');
-  if (!el) return;
-  clearTimeout(toastTimer);
-  el.innerHTML = '';
-  el.appendChild(h('span', { class: 'toast-text' }, msg));
-  el.classList.remove('oculto');
-  toastTimer = setTimeout(() => el.classList.add('oculto'), ms);
+  const stack = document.getElementById('toast-stack');
+  if (!stack) return;
+  const el = document.createElement('div');
+  el.className = 'toast-item';
+  el.textContent = msg;
+  stack.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('show'));
+  setTimeout(() => {
+    el.classList.remove('show');
+    setTimeout(() => el.remove(), 320);
+  }, ms);
 }
+
+let bottomToastTimer = null;
 
 export function toastWithActions(msg, actions = [], ms = 5000) {
   const el = document.getElementById('toast');
   if (!el) return;
-  clearTimeout(toastTimer);
+  clearTimeout(bottomToastTimer);
   el.innerHTML = '';
   el.appendChild(h('span', { class: 'toast-text' }, msg));
 
   const wrap = h('div', { class: 'toast-actions' });
   for (const a of actions) {
-    wrap.appendChild(h('button', {
+    const btn = h('button', {
       type: 'button',
       class: 'toast-btn',
       title: a.label || '',
       'aria-label': a.label || '',
       onclick: async (e) => {
         e.stopPropagation();
-        clearTimeout(toastTimer);
+        clearTimeout(bottomToastTimer);
         el.classList.add('oculto');
         if (a.onClick) await a.onClick();
       },
-    }, a.icon || a.label || ''));
+    });
+    if (a.iconHtml) btn.innerHTML = a.iconHtml;
+    else btn.textContent = a.icon || a.label || '';
+    wrap.appendChild(btn);
   }
+
   el.appendChild(wrap);
   el.classList.remove('oculto');
-  toastTimer = setTimeout(() => el.classList.add('oculto'), ms);
+  bottomToastTimer = setTimeout(() => el.classList.add('oculto'), ms);
 }
 
 export function openModal({ title, body, saveLabel, cancelLabel, onSave, hideSave = false, danger = false }) {
