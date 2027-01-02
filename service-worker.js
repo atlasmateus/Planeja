@@ -1,4 +1,4 @@
-const CACHE = 'planeja-v14';
+const CACHE = 'planeja-v15';
 const ASSETS = [
   './',
   './index.html',
