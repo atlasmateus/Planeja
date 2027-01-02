@@ -1,6 +1,6 @@
 import { db } from './db.js';
 import { t, locale } from './i18n.js';
-import { h, field, makeSelect, openModal, toast, formatDate, todayISO } from './ui.js';
+import { smooth, h, field, makeSelect, openModal, toast, formatDate, todayISO } from './ui.js';
 import {
   CURRENCIES, createMoneyInput, formatMoney, getBaseCurrency,
   toBaseCents, unitsToCents,
@@ -10,12 +10,14 @@ import { deleteWithToast } from './trash.js';
 import { setFab, hideFab } from './fab.js';
 import { iconEl } from './icons.js';
 
-let selectedGroupId = null;
+const GROUP_KEY = 'planeja.grupoAtivo';
+let selectedGroupId = Number(localStorage.getItem(GROUP_KEY)) || null;
 let currentTab = 'gastos';
 const expandedExpenses = new Set();
 const expandedFriends = new Set();
 
 export function resetExpensesSelection() {
+  localStorage.removeItem(GROUP_KEY);
   selectedGroupId = null;
   currentTab = 'gastos';
   expandedExpenses.clear();
@@ -558,6 +560,7 @@ async function renderAmigosPanel(container, group, refreshAll) {
 }
 
 export async function renderExpensesView(container) {
+  const scrollY = container.querySelector('.group-card.active .trip-panels')?.scrollTop || 0;
   container.innerHTML = '';
   const refresh = () => renderExpensesView(container);
 
@@ -579,6 +582,8 @@ export async function renderExpensesView(container) {
 
   const groups = await db.groups.where('tripId').equals(tripId).toArray();
   if (selectedGroupId && !groups.some((g) => g.id === selectedGroupId)) selectedGroupId = null;
+  if (selectedGroupId) localStorage.setItem(GROUP_KEY, selectedGroupId);
+  else localStorage.removeItem(GROUP_KEY);
 
   if (!groups.length) {
     container.appendChild(h('p', { class: 'muted' }, t('groupsEmpty')));
@@ -596,6 +601,7 @@ export async function renderExpensesView(container) {
     const card = h('div', {
       class: 'trip-card group-card' + (isActive ? ' active expanded' : '') + (isFaded ? ' faded' : ''),
     });
+    card.style.viewTransitionName = `group-${group.id}`;
     const head = h('div', { class: 'trip-card-head' });
 
     if (isActive) {
@@ -605,7 +611,7 @@ export async function renderExpensesView(container) {
         onclick: () => {
           selectedGroupId = null;
           currentTab = 'gastos';
-          refresh();
+          smooth(refresh);
         },
       }, iconEl('back')));
     }
@@ -648,7 +654,8 @@ export async function renderExpensesView(container) {
         if (selectedGroupId) return;
         selectedGroupId = group.id;
         currentTab = 'gastos';
-        refresh();
+        window.scrollTo(0, 0);
+        smooth(refresh);
       });
     }
 
@@ -702,7 +709,8 @@ export async function renderExpensesView(container) {
       activeCtx = { group, gastosPanel, amigosPanel, updateFab };
     }
 
-    list.appendChild(card);
+    if (isActive) list.prepend(card);
+    else list.appendChild(card);
   }
 
   container.appendChild(list);
@@ -711,6 +719,7 @@ export async function renderExpensesView(container) {
     await renderGastosPanel(activeCtx.gastosPanel, activeCtx.group, refresh);
     await renderAmigosPanel(activeCtx.amigosPanel, activeCtx.group, refresh);
     activeCtx.updateFab();
+    activeCtx.gastosPanel.parentElement.scrollTop = scrollY;
   } else {
     setFab({ action: () => openGroupModal(tripId, null, refresh), ariaLabel: t('groupNew') });
   }
