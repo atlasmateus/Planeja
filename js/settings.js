@@ -13,7 +13,7 @@ import {
 import { openHistoryModal, purgeOldTrash } from './trash.js';
 import { iconEl } from './icons.js';
 
-const closedSections = new Set();
+const openSections = new Set();
 
 const LANG_LABELS = {
   pt: 'Português',
@@ -128,6 +128,7 @@ async function importBackup(file) {
       await db.payments.clear();
       await db.trips.clear();
       await db.trash.clear();
+      localStorage.removeItem('planeja.dismissed');
 
       if (dados.trips?.length) await db.trips.bulkAdd(dados.trips);
       if (dados.itinerary?.length) await db.itinerary.bulkAdd(dados.itinerary);
@@ -194,6 +195,7 @@ async function eraseAllData() {
       await db.payments.clear();
       await db.trips.clear();
       await db.trash.clear();
+      localStorage.removeItem('planeja.dismissed');
     }
   );
 
@@ -239,8 +241,7 @@ async function doCheckUpdates(btn, labelEl) {
     btn.classList.add('update-ready');
   } else {
     toast(t('upToDateMessage'));
-    labelEl.textContent = t('upToDateMessage');
-    setTimeout(() => { labelEl.textContent = t('checkUpdates'); }, 2500);
+    labelEl.textContent = t('checkUpdates');
   }
 }
 
@@ -252,8 +253,8 @@ function renderAccount(content) {
 
 function renderLangCurrency(content) {
   const langOptions = [
-    { value: 'system', label: t('languageSystem') },
     ...LANGS.map((l) => ({ value: l, label: LANG_LABELS[l] || l })),
+    { value: 'system', label: t('languageSystem') },
   ];
 
   content.appendChild(innerCard(t('language'),
@@ -438,7 +439,7 @@ export function renderSettingsView(container) {
   ];
 
   for (const sec of sections) {
-    const isOpen = !closedSections.has(sec.id);
+    const isOpen = openSections.has(sec.id);
     const chevron = h('span', { class: 'accordion-chevron' }, '▾');
     const content = h('div', { class: 'card accordion-content' });
     sec.render(content);
@@ -451,7 +452,7 @@ export function renderSettingsView(container) {
         const open = wrap.classList.toggle('open');
         header.classList.toggle('open', open);
         header.setAttribute('aria-expanded', String(open));
-        closedSections[open ? 'delete' : 'add'](sec.id);
+        openSections[open ? 'add' : 'delete'](sec.id);
       },
     },
       h('span', { class: 'accordion-icon' }, iconEl(sec.icon)),
