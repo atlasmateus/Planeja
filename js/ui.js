@@ -171,3 +171,9 @@ export function confirmDialog(title, message, confirmLabel, danger = true) {
     onSave: () => true,
   });
 }
+
+// Transição suave ao abrir/fechar cartões (navegadores sem suporte só atualizam)
+export function smooth(fn) {
+  if (document.startViewTransition) document.startViewTransition(fn);
+  else fn();
+}
