@@ -108,10 +108,9 @@ export function openItemModal(tripId, item, refresh) {
 }
 
 export async function renderPlanning(container, ...args) {
-  const scroller = container.parentElement;
-  const y = scroller?.scrollTop || 0;
+  const y = window.scrollY;
   await draw(container, ...args);
-  if (scroller) scroller.scrollTop = y;
+  window.scrollTo(0, y);
 }
 
 async function draw(container, tripId) {
@@ -182,7 +181,7 @@ async function draw(container, tripId) {
       }
     }
 
-    const card = h('div', { class: 'card item-card' + (rootDone ? ' done' : '') },
+    const card = h('div', { 'data-alert': `item-${item.id}`, class: 'card item-card' + (rootDone ? ' done' : '') },
       h('div', { class: 'item-row' },
         h('label', { class: 'check' }, checkbox),
         h('div', { class: 'item-main' },
