@@ -1,8 +1,17 @@
 import { db } from './db.js';
-import { t } from './i18n.js';
+import { t, getLang } from './i18n.js';
 import { h, openModal, formatDate, todayISO, toast } from './ui.js';
 import { getAlertsEnabled, getAlertDaysBefore, getAlertDaysAfter } from './prefs.js';
 import { iconEl } from './icons.js';
+import { setActiveTripId } from './state.js';
+
+const DISMISSED = 'planeja.dismissed';
+function getDismissed() {
+  try { return JSON.parse(localStorage.getItem(DISMISSED)) || []; } catch { return []; }
+}
+function dismiss(ids) {
+  localStorage.setItem(DISMISSED, JSON.stringify([...getDismissed(), ...ids]));
+}
 
 function diasAte(dateStr) {
   if (!dateStr) return null;
@@ -21,8 +30,12 @@ export async function computeAlerts() {
   const tripById = Object.fromEntries(trips.map((tr) => [tr.id, tr]));
   const items = await db.itinerary.toArray();
 
+  const goals = (await db.goals.toArray())
+    .filter((g) => g.deadline && !(Number(g.saved) >= Number(g.target) && Number(g.target) > 0))
+    .map((g) => ({ id: g.id, tripId: g.tripId, date: g.deadline, title: `${t('goals')}: ${g.name}`, kind: 'goal' }));
+
   const alerts = [];
-  for (const item of items) {
+  for (const item of [...items, ...goals]) {
     if (item.done || !item.date) continue;
     const d = diasAte(item.date);
     if (d === null) continue;
@@ -33,20 +46,26 @@ export async function computeAlerts() {
     if (d < 0) {
       if (Math.abs(d) >= after) {
         alerts.push({
-          id: 'item-' + item.id,
+          id: `${item.kind || 'item'}-${item.id}-${item.date}`,
+          target: `${item.kind || 'item'}-${item.id}`,
+          tripId: item.tripId,
           date: item.date,
           text: t('alertOverdueItem', { title: item.title, trip: tripSuffix, d: Math.abs(d) }),
         });
       }
     } else if (d === 0) {
       alerts.push({
-        id: 'item-' + item.id,
+        id: `${item.kind || 'item'}-${item.id}-${item.date}`,
+          target: `${item.kind || 'item'}-${item.id}`,
+          tripId: item.tripId,
         date: item.date,
         text: t('alertTodayItem', { title: item.title, trip: tripSuffix }),
       });
     } else if (d <= before) {
       alerts.push({
-        id: 'item-' + item.id,
+        id: `${item.kind || 'item'}-${item.id}-${item.date}`,
+          target: `${item.kind || 'item'}-${item.id}`,
+          tripId: item.tripId,
         date: item.date,
         text: t('alertSoonItem', { title: item.title, trip: tripSuffix, d }),
       });
@@ -54,7 +73,8 @@ export async function computeAlerts() {
   }
 
   alerts.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-  return alerts;
+  const dismissed = new Set(getDismissed());
+  return alerts.filter((a) => !dismissed.has(a.id));
 }
 
 async function notifyAlertsIfAllowed(alerts) {
@@ -130,11 +150,41 @@ export async function openAlertsPopup() {
 
   if (!list.length) body.appendChild(h('p', { class: 'muted' }, t('alertsEmpty')));
 
+  const close = () => document.querySelector('.modal-close')?.click();
+
   for (const a of list) {
-    body.appendChild(h('div', { class: 'card alert-row' },
-      h('div', { class: 'alert-text' }, a.text),
-      h('div', { class: 'meta' }, formatDate(a.date))
-    ));
+    const row = h('div', { class: 'card alert-row' },
+      h('button', {
+        type: 'button', class: 'alert-open',
+        onclick: () => {
+          close();
+          setActiveTripId(a.tripId);
+          window.dispatchEvent(new CustomEvent('planeja:open-alert', { detail: a.target }));
+        },
+      },
+        h('div', { class: 'alert-text' }, a.text),
+        h('div', { class: 'meta' }, formatDate(a.date))),
+      h('button', {
+        type: 'button', class: 'icon-btn', title: t('delete'), 'aria-label': t('delete'),
+        onclick: async () => {
+          dismiss([a.id]);
+          row.remove();
+          if (!body.querySelector('.alert-row')) close();
+          await refreshAlerts();
+        },
+      }, iconEl('trash')));
+    body.appendChild(row);
+  }
+
+  if (list.length > 1) {
+    body.appendChild(h('button', {
+      type: 'button', class: 'btn btn-danger',
+      onclick: async () => {
+        dismiss(list.map((a) => a.id));
+        close();
+        await refreshAlerts();
+      },
+    }, ({ en: 'Clear all', fr: 'Tout effacer', es: 'Borrar todo' }[getLang().slice(0, 2)] || 'Apagar todos')));
   }
 
   if ('Notification' in window) {
