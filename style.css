@@ -686,12 +686,19 @@ img[src$="icon.svg"] { border-radius: 32%; }
 .accordion-header.open .accordion-chevron { transform: none; }
 ::view-transition-group(*) { animation-duration: .35s; animation-timing-function: cubic-bezier(.4,0,.2,1); }
 
-/* Cartão aberto: cabeçalho parado, só o painel rola */
-body:has(.trip-card.active) { overflow: hidden; }
-.trip-card.active { display: flex; flex-direction: column; max-height: calc(100vh - 165px); max-height: calc(100dvh - 165px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
-.trip-card.active > :not(.trip-panels) { flex-shrink: 0; }
-.trip-card.active .trip-panels { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 64px; }
+/* Cartão aberto: a página rola e o cabeçalho fica preso */
+.trip-card.active { padding-top: 0; }
+.card-sticky { position: sticky; top: calc(70px + env(safe-area-inset-top)); z-index: 20; margin: -2px calc(-1 * clamp(.7rem, 1.8vw, .95rem) - 2px) .5rem; padding: clamp(.7rem, 1.8vw, .95rem) clamp(.7rem, 1.8vw, .95rem) .5rem; background: var(--active-bg); border: 2px solid var(--active-border); border-bottom: 0; border-radius: 12px 12px 0 0; }
+.card-sticky::before { content: ''; position: absolute; left: -16px; right: -16px; bottom: calc(100% + 2px); height: calc(70px + env(safe-area-inset-top)); background: var(--bg); }
 
 /* Toque mais discreto */
 .trip-card.active:active { transform: none; }
 button:active { transform: scale(.98); }
+
+/* iPhone: campos de data e hora não estouram o pop-up */
+input[type="date"], input[type="time"] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; min-height: 2.6rem; }
+input::-webkit-date-and-time-value { text-align: left; margin: 0; }
+.row > *, .field { min-width: 0; max-width: 100%; }
+.alert-row { display: flex; align-items: center; gap: .5rem; }
+.alert-open { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.highlight { outline: 3px solid var(--primary); }
