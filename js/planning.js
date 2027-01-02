@@ -107,7 +107,14 @@ export function openItemModal(tripId, item, refresh) {
   });
 }
 
-export async function renderPlanning(container, tripId) {
+export async function renderPlanning(container, ...args) {
+  const scroller = container.parentElement;
+  const y = scroller?.scrollTop || 0;
+  await draw(container, ...args);
+  if (scroller) scroller.scrollTop = y;
+}
+
+async function draw(container, tripId) {
   container.innerHTML = '';
   const refresh = () => {
     window.dispatchEvent(new CustomEvent('planeja:alerts-refresh'));
