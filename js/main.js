@@ -3,7 +3,7 @@ import { updateRates } from './currency.js';
 import { t, getLang } from './i18n.js';
 import { h, toast } from './ui.js';
 import { APP_VERSION } from './config.js';
-import { renderTripsView } from './trips.js';
+import { renderTripsView, showPanel } from './trips.js';
 import { renderExpensesView, resetExpensesSelection } from './expenses.js';
 import { renderSettingsView } from './settings.js';
 import { initFab, hideFab } from './fab.js';
@@ -144,6 +144,19 @@ document.addEventListener('click', (e) => {
   if (!el.isConnected || el.closest('.trip-card.active, button, a, input, select, label')) return;
   if (el !== document.body && el !== document.documentElement && !el.closest('#view')) return;
   viewEl.querySelector('.trip-card.active .back-btn')?.click();
+});
+
+window.addEventListener('planeja:open-alert', async (e) => {
+  returnTo = null;
+  currentMenu = 'trips';
+  showPanel(e.detail.startsWith('goal') ? 'goals' : 'planning');
+  renderNav();
+  await renderView();
+  const el = viewEl.querySelector(`[data-alert="${e.detail}"]`);
+  if (!el) return;
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  el.classList.add('highlight');
+  setTimeout(() => el.classList.remove('highlight'), 2000);
 });
 
 window.addEventListener('resize', positionIndicator);
