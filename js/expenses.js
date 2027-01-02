@@ -560,7 +560,7 @@ async function renderAmigosPanel(container, group, refreshAll) {
 }
 
 export async function renderExpensesView(container) {
-  const scrollY = container.querySelector('.group-card.active .trip-panels')?.scrollTop || 0;
+  const scrollY = window.scrollY;
   container.innerHTML = '';
   const refresh = () => renderExpensesView(container);
 
@@ -687,7 +687,9 @@ export async function renderExpensesView(container) {
       const gastosPanel = h('div', { class: 'panel panel-gastos' });
       const amigosPanel = h('div', { class: 'panel panel-amigos' });
       panels.append(gastosPanel, amigosPanel);
-      card.append(toggle, panels);
+      const sticky = h('div', { class: 'card-sticky' });
+      sticky.append(...card.children, toggle);
+      card.append(sticky, panels);
 
       function updateFab() {
         if (currentTab === 'gastos') {
@@ -719,7 +721,7 @@ export async function renderExpensesView(container) {
     await renderGastosPanel(activeCtx.gastosPanel, activeCtx.group, refresh);
     await renderAmigosPanel(activeCtx.amigosPanel, activeCtx.group, refresh);
     activeCtx.updateFab();
-    activeCtx.gastosPanel.parentElement.scrollTop = scrollY;
+    window.scrollTo(0, scrollY);
   } else {
     setFab({ action: () => openGroupModal(tripId, null, refresh), ariaLabel: t('groupNew') });
   }
