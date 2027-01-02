@@ -675,3 +675,23 @@ button:disabled { opacity: .6; }
 .settlement-actions .money-input { width: clamp(72px, 22vw, 120px); }
 .btn-ico { display: none; }
 @media (max-width: 520px) { .btn-text { display: none; } .btn-ico { display: inline; } }
+
+img[src$="icon.svg"] { border-radius: 32%; }
+.export-row { display: flex; flex-wrap: wrap; gap: .6rem; }
+.export-row > * { flex: 1 1 140px; }
+.collapse { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .35s ease, visibility .35s; }
+.collapse.open { grid-template-rows: 1fr; visibility: visible; }
+.collapse > div { overflow: hidden; min-height: 0; }
+.accordion-chevron { transition: transform .35s ease; transform: rotate(-90deg); }
+.accordion-header.open .accordion-chevron { transform: none; }
+::view-transition-group(*) { animation-duration: .35s; animation-timing-function: cubic-bezier(.4,0,.2,1); }
+
+/* Cartão aberto: cabeçalho parado, só o painel rola */
+body:has(.trip-card.active) { overflow: hidden; }
+.trip-card.active { display: flex; flex-direction: column; max-height: calc(100vh - 165px); max-height: calc(100dvh - 165px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+.trip-card.active > :not(.trip-panels) { flex-shrink: 0; }
+.trip-card.active .trip-panels { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 64px; }
+
+/* Toque mais discreto */
+.trip-card.active:active { transform: none; }
+button:active { transform: scale(.98); }
