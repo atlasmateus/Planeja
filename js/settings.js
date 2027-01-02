@@ -13,7 +13,7 @@ import {
 import { openHistoryModal, purgeOldTrash } from './trash.js';
 import { iconEl } from './icons.js';
 
-let openSection = null;
+const closedSections = new Set();
 
 const LANG_LABELS = {
   pt: 'Português',
@@ -222,9 +222,10 @@ async function doCheckUpdates(btn, labelEl) {
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) {
+      reg.addEventListener('updatefound', () => { found = true; }, { once: true });
       await reg.update();
       await new Promise((r) => setTimeout(r, 1200));
-      found = !!(reg.waiting || reg.installing);
+      found = found || !!(reg.waiting || reg.installing);
     }
   } catch { /* ignore */ }
 
@@ -376,11 +377,9 @@ function renderDataSecurity(content) {
 
   content.appendChild(innerCard(null,
     h('div', { class: 'btn-stack' },
-      h('button', {
-        type: 'button', class: 'btn btn-green',
-        onclick: exportSpreadsheet,
-      }, t('exportSpreadsheet')),
-      h('button', { type: 'button', class: 'btn btn-green', onclick: exportBackup }, t('exportBackup')),
+      h('div', { class: 'export-row' },
+        h('button', { type: 'button', class: 'btn btn-green', onclick: exportSpreadsheet }, t('exportSpreadsheet')),
+        h('button', { type: 'button', class: 'btn btn-green', onclick: exportBackup }, t('exportBackup'))),
       h('label', { class: 'file-label btn-purple' }, t('importBackup'), fileInput),
       h('button', {
         type: 'button', class: 'btn btn-danger',
@@ -439,26 +438,26 @@ export function renderSettingsView(container) {
   ];
 
   for (const sec of sections) {
-    const isOpen = openSection === sec.id;
+    const isOpen = !closedSections.has(sec.id);
+    const chevron = h('span', { class: 'accordion-chevron' }, '▾');
+    const content = h('div', { class: 'card accordion-content' });
+    sec.render(content);
+    const wrap = h('div', { class: 'collapse' + (isOpen ? ' open' : '') }, h('div', {}, content));
     const header = h('button', {
       type: 'button',
       class: 'card accordion-header' + (isOpen ? ' open' : ''),
+      'aria-expanded': String(isOpen),
       onclick: () => {
-        openSection = isOpen ? null : sec.id;
-        renderSettingsView(container);
+        const open = wrap.classList.toggle('open');
+        header.classList.toggle('open', open);
+        header.setAttribute('aria-expanded', String(open));
+        closedSections[open ? 'delete' : 'add'](sec.id);
       },
     },
       h('span', { class: 'accordion-icon' }, iconEl(sec.icon)),
       h('span', { class: 'accordion-title' }, sec.title),
-      h('span', { class: 'accordion-chevron' }, isOpen ? '▾' : '▸')
+      chevron
     );
-
-    container.appendChild(header);
-
-    if (isOpen) {
-      const content = h('div', { class: 'card accordion-content' });
-      sec.render(content);
-      container.appendChild(content);
-    }
+    container.append(header, wrap);
   }
 }
