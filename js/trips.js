@@ -1,6 +1,6 @@
 import { db } from './db.js';
 import { t } from './i18n.js';
-import { h, field, openModal, toast, formatDate } from './ui.js';
+import { smooth, h, field, openModal, toast, formatDate } from './ui.js';
 import { getActiveTripId, setActiveTripId } from './state.js';
 import { renderPlanning, openItemModal } from './planning.js';
 import { renderGoals, openGoalModal } from './goals.js';
@@ -73,8 +73,8 @@ function openTripModal(trip, refresh) {
         setActiveTripId(id);
         currentPanel = 'planning';
       }
-      refresh();
-      if (!trip) window.dispatchEvent(new CustomEvent('planeja:trip-selected'));
+      const ev = new CustomEvent('planeja:trip-selected', { cancelable: true });
+      if (trip || window.dispatchEvent(ev)) refresh();
       return true;
     },
   });
@@ -110,6 +110,7 @@ export async function renderTripsView(container) {
       class: 'trip-card' + (isActive ? ' active expanded' : '') + (isFaded ? ' faded' : ''),
     });
 
+    card.style.viewTransitionName = `trip-${trip.id}`;
     const head = h('div', { class: 'trip-card-head' });
 
     if (isActive) {
@@ -121,7 +122,7 @@ export async function renderTripsView(container) {
         onclick: () => {
           setActiveTripId(null);
           currentPanel = 'planning';
-          refresh();
+          smooth(refresh);
         },
       }, iconEl('back')));
     }
@@ -158,8 +159,8 @@ export async function renderTripsView(container) {
         if (activeId) return;
         setActiveTripId(trip.id);
         currentPanel = 'planning';
-        refresh();
-        window.dispatchEvent(new CustomEvent('planeja:trip-selected'));
+        const ev = new CustomEvent('planeja:trip-selected', { cancelable: true });
+        if (window.dispatchEvent(ev)) { window.scrollTo(0, 0); smooth(refresh); }
       });
     }
 
@@ -212,7 +213,8 @@ export async function renderTripsView(container) {
       activeRefs = { trip, planPanel, goalsPanel, updateFab };
     }
 
-    list.appendChild(card);
+    if (isActive) list.prepend(card);
+    else list.appendChild(card);
   }
 
   container.appendChild(list);
