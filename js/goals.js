@@ -63,10 +63,9 @@ export function openGoalModal(tripId, goal, refresh) {
 }
 
 export async function renderGoals(container, ...args) {
-  const scroller = container.parentElement;
-  const y = scroller?.scrollTop || 0;
+  const y = window.scrollY;
   await draw(container, ...args);
-  if (scroller) scroller.scrollTop = y;
+  window.scrollTo(0, y);
 }
 
 async function draw(container, tripId) {
@@ -131,7 +130,7 @@ async function draw(container, tripId) {
       }, t('goalDepositBtn'))
     );
 
-    const card = h('div', { class: 'card' },
+    const card = h('div', { 'data-alert': `goal-${meta.id}`, class: 'card' },
       h('strong', {}, meta.name),
       bar,
       info,
