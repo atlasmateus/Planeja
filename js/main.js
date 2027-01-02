@@ -84,7 +84,6 @@ function renderNav() {
           return;
         }
         currentMenu = item.id;
-        if (item.id === 'expenses') resetExpensesSelection();
         renderNav();
         renderView();
       },
@@ -126,18 +125,25 @@ window.addEventListener('planeja:go-menu', async (e) => {
   if (!['trips', 'expenses', 'settings'].includes(target)) return;
   returnTo = target === 'trips' && currentMenu === 'expenses' ? 'expenses' : null;
   currentMenu = target;
-  if (target === 'expenses') resetExpensesSelection();
   renderNav();
   await renderView();
 });
 
-window.addEventListener('planeja:trip-selected', async () => {
+window.addEventListener('planeja:trip-selected', async (e) => {
   if (!returnTo) return;
+  e.preventDefault();
   currentMenu = returnTo;
   returnTo = null;
-  resetExpensesSelection();
   renderNav();
   await renderView();
+});
+
+// Tocar fora do cartão aberto = voltar
+document.addEventListener('click', (e) => {
+  const el = e.target;
+  if (!el.isConnected || el.closest('.trip-card.active, button, a, input, select, label')) return;
+  if (el !== document.body && el !== document.documentElement && !el.closest('#view')) return;
+  viewEl.querySelector('.trip-card.active .back-btn')?.click();
 });
 
 window.addEventListener('resize', positionIndicator);
