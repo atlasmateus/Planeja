@@ -1,4 +1,4 @@
-const CACHE = 'planeja-v15';
+const CACHE = 'planeja-v16';
 const ASSETS = [
   './',
   './index.html',
@@ -33,12 +33,15 @@ self.addEventListener('install', (event) => {
     caches.open(CACHE).then(async (cache) => {
       await Promise.all(
         ASSETS.map(async (url) => {
-          try { await cache.add(url); } catch { /* arquivo opcional ausente */ }
+          try { await cache.add(new Request(url, { cache: 'reload' })); } catch { /* arquivo opcional ausente */ }
         })
       );
     })
   );
-  self.skipWaiting();
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
