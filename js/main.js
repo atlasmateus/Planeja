@@ -163,7 +163,6 @@ window.addEventListener('resize', positionIndicator);
 
 async function init() {
   initTheme();
-  localStorage.removeItem('planeja.updateReady');
 
   document.getElementById('splash-version').textContent = 'v' + APP_VERSION;
   applyDocumentMeta();
@@ -190,9 +189,13 @@ async function init() {
   }, 500);
 
   if ('serviceWorker' in navigator) {
-    const hadController = !!navigator.serviceWorker.controller;
+    // Aviso de "atualizado" só depois de recarregar
+    if (sessionStorage.getItem('planeja.updated')) {
+      sessionStorage.removeItem('planeja.updated');
+      toast(t('toastUpdated'), 4500);
+    }
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (hadController) toast(t('toastUpdated'), 4500);
+      if (sessionStorage.getItem('planeja.updated')) location.reload();
     });
     navigator.serviceWorker.register('./service-worker.js').catch(() => {});
   }
