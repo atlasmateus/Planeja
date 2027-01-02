@@ -1,5 +1,5 @@
 import { db } from './db.js';
-import { t } from './i18n.js';
+import { t, getLang } from './i18n.js';
 import { h, openModal, toast, toastWithActions, formatDate } from './ui.js';
 import { getHistoryDays } from './prefs.js';
 import { iconHtml } from './icons.js';
@@ -48,6 +48,17 @@ export async function restoreAllTrash() {
   }
 }
 
+const TYPES = {
+  pt: { trips: 'Viagem', itinerary: 'Item do roteiro', goals: 'Meta', groups: 'Grupo', expenses: 'Despesa', payments: 'Pagamento' },
+  en: { trips: 'Trip', itinerary: 'Itinerary item', goals: 'Goal', groups: 'Group', expenses: 'Expense', payments: 'Payment' },
+  fr: { trips: 'Voyage', itinerary: 'Élément de l’itinéraire', goals: 'Objectif', groups: 'Groupe', expenses: 'Dépense', payments: 'Paiement' },
+  es: { trips: 'Viaje', itinerary: 'Elemento del itinerario', goals: 'Meta', groups: 'Grupo', expenses: 'Gasto', payments: 'Pago' },
+};
+
+function trashType(e) {
+  return (TYPES[getLang().slice(0, 2)] || TYPES.pt)[e.entity] || 'Item';
+}
+
 function trashLabel(e) {
   if (e.label) return e.label;
   return e.entity || 'Item';
@@ -75,7 +86,7 @@ export async function openHistoryModal(onRestore) {
         cb,
         h('div', { class: 'history-info' },
           h('strong', {}, trashLabel(e)),
-          h('div', { class: 'meta' }, formatDate(new Date(e.deletedAt)))
+          h('div', { class: 'meta' }, `${trashType(e)} · ${formatDate(new Date(e.deletedAt))}`)
         )
       );
       listEl.appendChild(row);
