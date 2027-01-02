@@ -10,6 +10,10 @@ import { iconEl } from './icons.js';
 
 let currentPanel = 'planning';
 
+export function showPanel(panel) {
+  currentPanel = panel;
+}
+
 function tripDates(trip) {
   const parts = [];
   if (trip.startDate) parts.push(formatDate(trip.startDate));
@@ -185,7 +189,9 @@ export async function renderTripsView(container) {
       const goalsPanel = h('div', { class: 'panel panel-goals' });
       panels.append(planPanel, goalsPanel);
 
-      card.append(toggle, panels);
+      const sticky = h('div', { class: 'card-sticky' });
+      sticky.append(...card.children, toggle);
+      card.append(sticky, panels);
 
       function updateFab() {
         if (currentPanel === 'planning') {
