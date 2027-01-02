@@ -211,8 +211,11 @@ async function eraseAllData() {
 }
 
 async function doCheckUpdates(btn, labelEl) {
-  if (localStorage.getItem('planeja.updateReady') === '1') {
-    location.reload();
+  if (btn.classList.contains('update-ready')) {
+    const reg = await navigator.serviceWorker.getRegistration();
+    sessionStorage.setItem('planeja.updated', '1');
+    if (reg?.waiting) reg.waiting.postMessage('SKIP_WAITING');
+    else location.reload();
     return;
   }
 
@@ -224,10 +227,17 @@ async function doCheckUpdates(btn, labelEl) {
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) {
-      reg.addEventListener('updatefound', () => { found = true; }, { once: true });
       await reg.update();
-      await new Promise((r) => setTimeout(r, 1200));
-      found = found || !!(reg.waiting || reg.installing);
+      const sw = reg.installing;
+      if (sw) {
+        // espera o download terminar
+        await new Promise((resolve) => {
+          const check = () => { if (sw.state !== 'installing') resolve(); };
+          sw.addEventListener('statechange', check);
+          check();
+        });
+      }
+      found = !!reg.waiting;
     }
   } catch { /* ignore */ }
 
@@ -235,7 +245,6 @@ async function doCheckUpdates(btn, labelEl) {
   btn.disabled = false;
 
   if (found) {
-    localStorage.setItem('planeja.updateReady', '1');
     toast(t('newVersionFound'));
     labelEl.textContent = t('clickToUpdate');
     btn.classList.add('update-ready');
@@ -391,13 +400,19 @@ function renderDataSecurity(content) {
 }
 
 function renderUpdateCredits(content) {
-  const updateReady = localStorage.getItem('planeja.updateReady') === '1';
-  const labelEl = h('span', {}, updateReady ? t('clickToUpdate') : t('checkUpdates'));
+  const labelEl = h('span', {}, t('checkUpdates'));
   const btn = h('button', {
     type: 'button',
-    class: 'btn btn-purple update-btn' + (updateReady ? ' update-ready' : ''),
+    class: 'btn btn-purple update-btn',
     onclick: () => doCheckUpdates(btn, labelEl),
   }, iconEl('refresh', 'spin-icon'), labelEl);
+
+  // já existe uma versão baixada aguardando?
+  navigator.serviceWorker?.getRegistration().then((reg) => {
+    if (!reg?.waiting) return;
+    labelEl.textContent = t('clickToUpdate');
+    btn.classList.add('update-ready');
+  });
 
   content.appendChild(innerCard(null,
     h('div', { class: 'version-row' },
